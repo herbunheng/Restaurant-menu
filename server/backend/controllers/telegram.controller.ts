@@ -6,6 +6,7 @@ import {
   TelegramVerifyInputSchema,
   TelegramWebAppUserSchema,
   TelegramStaffOrderInputSchema,
+  TelegramStaffPayInputSchema,
   TelegramRequestOrderInputSchema,
   type TelegramWebAppUser,
   type Staff,
@@ -16,6 +17,7 @@ import { desc, eq } from 'drizzle-orm';
 import { getDb } from '../db';
 import { siteSettings } from '../db/schema/site_settings';
 import { orders } from '../db/schema/orders';
+import { paymentMethods } from '../db/schema/payment_methods';
 import { getAllStaffRecords } from './staff.controller';
 import { sendTelegramNotification } from '../services/notification';
 import type { AppEnv } from '../types';
@@ -73,6 +75,44 @@ async function notifyTelegramGroupForStaffOrder(
   } catch (err: any) {
     const errorMsg = err?.message || 'Failed to send Telegram group alert';
     console.warn('[Telegram Staff Order Alert]', errorMsg);
+    return { sent: false, error: errorMsg };
+  }
+}
+
+async function notifyTelegramGroupForStaffPayment(
+  d1: AppEnv['Bindings']['DB'],
+  params: {
+    order: Order
+    staffMember: Staff
+    paymentMethodName: string
+    paidAmount: number
+    note?: string
+  },
+): Promise<{ sent: boolean; error?: string }> {
+  try {
+    const { order, staffMember, paymentMethodName, paidAmount, note } = params;
+    const totalAmount = Number(order.totalAmount) || 0;
+    const lines = [
+      `💰 <b>បញ្ជាក់ការទូទាត់ប្រាក់ (Order #${order.orderNumber})</b>`,
+      `🪑 <b>តុ:</b> ${escapeTelegramHtml(order.tableNumber)}`,
+      `💳 <b>បង់តាម:</b> ${escapeTelegramHtml(paymentMethodName)}`,
+      `💵 <b>ទឹកប្រាក់បានបង់:</b> $${paidAmount.toFixed(2)} (${formatRiel(paidAmount)} ៛)`,
+      `🧾 <b>សរុបវិក្កយបត្រ:</b> $${totalAmount.toFixed(2)} (${formatRiel(totalAmount)} ៛)`,
+      `👤 <b>បញ្ជាក់ដោយ:</b> ${escapeTelegramHtml(staffMember.name)} (${escapeTelegramHtml(staffMember.role)})`,
+      note ? `📝 <b>ចំណាំ:</b> ${escapeTelegramHtml(note)}` : '',
+    ].filter(Boolean);
+
+    const res = await sendTelegramNotification(d1, lines.join('\n'));
+    if (!res.success) {
+      console.warn('[Telegram Staff Payment Alert]', res.error);
+    }
+    return {
+      sent: res.success,
+      error: res.error,
+    };
+  } catch (err: any) {
+    const errorMsg = err?.message || 'Failed to send Telegram payment alert';
+    console.warn('[Telegram Staff Payment Alert]', errorMsg);
     return { sent: false, error: errorMsg };
   }
 }
@@ -443,6 +483,125 @@ export async function createStaffTelegramOrderController(c: Context<AppEnv>) {
   } catch (err: any) {
     return c.json(
       createErrorResponse('DB_ERROR', err.message || 'Failed to save staff order'),
+      500,
+    );
+  }
+}
+
+/**
+ * POST /api/telegram/staff-pay
+ * Allows verified active Staff in Telegram Mini App to confirm order payment and notify Telegram group
+ */
+export async function payStaffTelegramOrderController(c: Context<AppEnv>) {
+  const body = await c.req.json();
+  const parsed = TelegramStaffPayInputSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      createErrorResponse('VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid payment payload'),
+      400,
+    );
+  }
+
+  const [botToken, staffRows] = await Promise.all([
+    resolveTelegramBotToken(c),
+    getAllStaffRecords(c.env?.DB),
+  ]);
+  if (!botToken) {
+    return c.json(
+      createErrorResponse('CONFIG_ERROR', 'Telegram Bot Token is not configured in Admin Settings'),
+      403,
+    );
+  }
+
+  const verification = await verifyTelegramInitData(parsed.data.initData, botToken);
+  if (!verification.valid) {
+    return c.json(createErrorResponse('UNAUTHORIZED', 'Invalid Telegram signature'), 401);
+  }
+
+  const staffMember = await findActiveStaffByTelegramUser(c.env?.DB, verification.user, staffRows);
+  if (!staffMember) {
+    return c.json(
+      createErrorResponse('FORBIDDEN', 'Only active staff members can confirm payments'),
+      403,
+    );
+  }
+
+  if (!c.env?.DB) {
+    return c.json(
+      createErrorResponse('DB_ERROR', 'Database binding is required for staff payment confirmation'),
+      500,
+    );
+  }
+
+  const { orderId, paymentMethod, paymentMethodName, paidAmount, note = '' } = parsed.data;
+
+  try {
+    const db = getDb(c.env.DB);
+    const existing = await db.select().from(orders).where(eq(orders.id, orderId)).get();
+    if (!existing) {
+      return c.json(createErrorResponse('NOT_FOUND', 'Order not found'), 404);
+    }
+    if (existing.paymentStatus === 'paid' || existing.paymentStatus === 'cancelled') {
+      return c.json(
+        createErrorResponse('CONFLICT', `Order is already ${existing.paymentStatus}`),
+        409,
+      );
+    }
+
+    const methodRow = await db.select().from(paymentMethods).where(eq(paymentMethods.code, paymentMethod)).get();
+    const resolvedMethodName = paymentMethodName.trim() || methodRow?.name || paymentMethod;
+
+    const cleanNote = note.trim();
+    const paymentNote = cleanNote
+      ? `Paid $${Number(paidAmount).toFixed(2)} via ${resolvedMethodName} (${cleanNote})`
+      : '';
+    const combinedNote = [existing.note, paymentNote].filter(Boolean).join(' | ') || null;
+    const now = new Date();
+
+    await db
+      .update(orders)
+      .set({
+        paymentMethod,
+        paymentStatus: 'paid',
+        cashierName: staffMember.name,
+        billedBy: existing.billedBy || staffMember.name,
+        billedAt: existing.billedAt || now,
+        note: combinedNote,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, orderId));
+
+    const updatedOrder: Order = {
+      ...(existing as unknown as Order),
+      paymentMethod,
+      paymentStatus: 'paid',
+      cashierName: staffMember.name,
+      billedBy: existing.billedBy || staffMember.name,
+      billedAt: existing.billedAt || now,
+      note: combinedNote,
+      updatedAt: now,
+    };
+
+    const telegramAlert = await notifyTelegramGroupForStaffPayment(c.env.DB, {
+      order: updatedOrder,
+      staffMember,
+      paymentMethodName: resolvedMethodName,
+      paidAmount: Number(paidAmount),
+      note: cleanNote,
+    });
+
+    return c.json(
+      createSuccessResponse({
+        ...updatedOrder,
+        paidAmount: Number(paidAmount),
+        paymentMethodName: resolvedMethodName,
+        telegramAlert,
+      }),
+      200,
+    );
+  } catch (err: any) {
+    return c.json(
+      createErrorResponse('DB_ERROR', err.message || 'Failed to confirm order payment'),
       500,
     );
   }

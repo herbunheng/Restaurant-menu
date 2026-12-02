@@ -2,9 +2,12 @@
 import { formatRiel } from '@restaurant-menu/shared'
 import type {
   Order,
+  PaymentMethodConfig,
   TelegramRequestOrderInput,
   TelegramStaffOrderInput,
-  TelegramStaffOrderResult
+  TelegramStaffOrderResult,
+  TelegramStaffPayInput,
+  TelegramStaffPayResult
 } from '@restaurant-menu/shared'
 
 const {
@@ -37,6 +40,24 @@ const staffOrderMode = ref<StaffOrderMode>('new')
 const activeOrders = ref<Order[]>([])
 const isLoadingActiveOrders = ref(false)
 const selectedExistingOrderId = ref<string>('')
+const activePaymentMethods = ref<PaymentMethodConfig[]>([])
+
+// Staff Payment Confirmation Modal State
+const isPayModalOpen = ref(false)
+const selectedPayOrder = ref<Order | null>(null)
+const selectedPayMethodCode = ref('')
+const payAmountInput = ref<number>(0)
+const payNote = ref('')
+const isPayingOrder = ref(false)
+
+const selectedPayMethod = computed(() =>
+  activePaymentMethods.value.find(m => m.code === selectedPayMethodCode.value) ?? null
+)
+
+const payAmountDiff = computed(() => {
+  if (!selectedPayOrder.value) return 0
+  return Number((Number(payAmountInput.value || 0) - Number(selectedPayOrder.value.totalAmount || 0)).toFixed(2))
+})
 
 const tablePresets = ['តុ 1', 'តុ 2', 'តុ 3', 'តុ 4', 'តុ 5', 'តុ 6', 'ខ្ចប់']
 const selectedTable = ref(targetTable.value || 'តុ 1')
@@ -64,11 +85,22 @@ async function fetchActiveTables() {
   }
 }
 
+async function fetchPaymentMethods() {
+  if (!isStaff.value) return
+  try {
+    const methods = await $api<PaymentMethodConfig[]>('/api/payment-methods/active')
+    activePaymentMethods.value = methods ?? []
+  } catch {
+    activePaymentMethods.value = []
+  }
+}
+
 watch(
   isStaff,
   (staffActive) => {
     if (staffActive && import.meta.client) {
       fetchActiveTables()
+      fetchPaymentMethods()
     }
   },
   { immediate: true }
@@ -77,6 +109,7 @@ watch(
 onMounted(() => {
   if (isStaff.value) {
     fetchActiveTables()
+    fetchPaymentMethods()
   }
 })
 
@@ -95,6 +128,83 @@ async function handleStartNewTableOrder() {
   hapticImpact('light')
   clearOrderTarget()
   await navigateTo('/')
+}
+
+function openPayModal(ord: Order) {
+  hapticImpact('light')
+  selectedPayOrder.value = ord
+  payAmountInput.value = Number(ord.totalAmount || 0)
+  payNote.value = ''
+
+  const matched = activePaymentMethods.value.find(m => m.code === ord.paymentMethod)
+  selectedPayMethodCode.value = matched?.code ?? activePaymentMethods.value[0]?.code ?? 'cash'
+  isPayModalOpen.value = true
+}
+
+async function handleConfirmStaffPayment() {
+  if (!selectedPayOrder.value || isPayingOrder.value || !isStaff.value) return
+
+  const paidAmount = Number(payAmountInput.value)
+  if (!Number.isFinite(paidAmount) || paidAmount < 0) {
+    toast.add({
+      title: 'ចំនួនទឹកប្រាក់មិនត្រឹមត្រូវ',
+      description: 'សូមបញ្ចូលចំនួនទឹកប្រាក់ដែលបានទទួលឱ្យបានត្រឹមត្រូវ។',
+      color: 'warning',
+      icon: 'i-heroicons-exclamation-circle'
+    })
+    return
+  }
+
+  const methodCode = selectedPayMethodCode.value.trim() || 'cash'
+  const methodName = selectedPayMethod.value?.name ?? methodCode
+
+  const payload: TelegramStaffPayInput = {
+    initData: telegramInitData.value,
+    orderId: selectedPayOrder.value.id,
+    paymentMethod: methodCode,
+    paymentMethodName: methodName,
+    paidAmount,
+    note: payNote.value.trim()
+  }
+
+  isPayingOrder.value = true
+  try {
+    const res = await $api<TelegramStaffPayResult>('/api/telegram/staff-pay', {
+      method: 'POST',
+      body: payload
+    })
+    hapticNotify('success')
+    isPayModalOpen.value = false
+    selectedPayOrder.value = null
+
+    if (res.telegramAlert && !res.telegramAlert.sent) {
+      toast.add({
+        title: `ទូទាត់ Order #${res.orderNumber} រួចរាល់ (Telegram មិនទាន់ផ្ញើ)`,
+        description: res.telegramAlert.error || 'សូមពិនិត្យការកំណត់ Telegram ក្នុង /admin/settings',
+        color: 'warning',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+    } else {
+      toast.add({
+        title: `ទូទាត់ Order #${res.orderNumber} ជោគជ័យ`,
+        description: `${res.tableNumber} · ${res.paymentMethodName} · $${Number(res.paidAmount).toFixed(2)}`,
+        color: 'success',
+        icon: 'i-heroicons-check-circle'
+      })
+    }
+    await fetchActiveTables()
+  } catch (err: unknown) {
+    hapticNotify('error')
+    const message = err instanceof Error ? err.message : 'Failed to confirm payment'
+    toast.add({
+      title: 'ការបញ្ជាក់បង់ប្រាក់បរាជ័យ',
+      description: message,
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+  } finally {
+    isPayingOrder.value = false
+  }
 }
 
 async function handleStaffSubmitOrder() {
@@ -616,7 +726,7 @@ async function handleCustomerRequestStaff() {
               📝 {{ ord.note }}
             </p>
 
-            <div class="flex justify-end pt-1">
+            <div class="flex items-center justify-end gap-2 pt-1">
               <UButton
                 size="xs"
                 color="primary"
@@ -625,6 +735,15 @@ async function handleCustomerRequestStaff() {
                 @click="handleAddMoreToTable(ord)"
               >
                 ថែមម្ហូបចូល {{ ord.tableNumber }}
+              </UButton>
+              <UButton
+                size="xs"
+                color="success"
+                variant="solid"
+                icon="i-heroicons-banknotes"
+                @click="openPayModal(ord)"
+              >
+                ទូទាត់ប្រាក់
               </UButton>
             </div>
           </div>
@@ -822,5 +941,153 @@ async function handleCustomerRequestStaff() {
         </div>
       </template>
     </ClientOnly>
+
+    <!-- ══════ STAFF PAYMENT CONFIRMATION MODAL ══════ -->
+    <UModal v-model:open="isPayModalOpen">
+      <template #content>
+        <div
+          v-if="selectedPayOrder"
+          class="p-5 space-y-4"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                <UIcon
+                  name="i-heroicons-banknotes"
+                  class="w-5 h-5 text-emerald-600 dark:text-emerald-400"
+                />
+                បញ្ជាក់ការទូទាត់ប្រាក់
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                {{ selectedPayOrder.tableNumber }} · Order #{{ selectedPayOrder.orderNumber }}
+              </p>
+            </div>
+            <div class="text-right">
+              <p class="text-base font-black text-primary-600 dark:text-primary-400">
+                ${{ Number(selectedPayOrder.totalAmount).toFixed(2) }}
+              </p>
+              <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                {{ formatRiel(selectedPayOrder.totalAmount) }} ៛
+              </p>
+            </div>
+          </div>
+
+          <!-- Payment Method Selection -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+              ភ្ញៀវបង់លុយតាមណា?
+            </label>
+            <div
+              v-if="activePaymentMethods.length > 0"
+              class="grid grid-cols-2 gap-2"
+            >
+              <button
+                v-for="method in activePaymentMethods"
+                :key="method.id"
+                type="button"
+                class="px-3 py-2.5 rounded-xl border text-left transition-all"
+                :class="
+                  selectedPayMethodCode === method.code
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-500 ring-1 ring-emerald-500/40'
+                    : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-gray-300'
+                "
+                @click="selectedPayMethodCode = method.code; hapticImpact('light')"
+              >
+                <p class="text-xs font-bold truncate">
+                  {{ method.name }}
+                </p>
+                <p
+                  v-if="method.accountNumber"
+                  class="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5"
+                >
+                  {{ method.accountNumber }}
+                </p>
+              </button>
+            </div>
+            <UInput
+              v-else
+              v-model="selectedPayMethodCode"
+              size="sm"
+              placeholder="ឧទាហរណ៍: cash, aba, acleda"
+            />
+          </div>
+
+          <!-- Selected Payment Account Info (if any) -->
+          <div
+            v-if="selectedPayMethod && (selectedPayMethod.accountName || selectedPayMethod.accountNumber)"
+            class="rounded-xl bg-gray-50 dark:bg-gray-800/70 px-3 py-2 text-xs text-gray-600 dark:text-gray-300 space-y-0.5"
+          >
+            <p v-if="selectedPayMethod.accountName">
+              ឈ្មោះគណនី: <span class="font-bold">{{ selectedPayMethod.accountName }}</span>
+            </p>
+            <p v-if="selectedPayMethod.accountNumber">
+              លេខគណនី: <span class="font-mono font-bold">{{ selectedPayMethod.accountNumber }}</span>
+            </p>
+          </div>
+
+          <!-- Amount Paid Input -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+              ចំនួនទឹកប្រាក់បានបង់ (USD)
+            </label>
+            <UInput
+              v-model.number="payAmountInput"
+              type="number"
+              step="0.01"
+              min="0"
+              size="lg"
+              placeholder="0.00"
+            />
+            <div class="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
+              <span>គិតជាប្រាក់រៀល: <strong class="text-gray-800 dark:text-gray-200">{{ formatRiel(payAmountInput || 0) }} ៛</strong></span>
+              <span
+                v-if="payAmountDiff > 0"
+                class="font-semibold text-emerald-600 dark:text-emerald-400"
+              >
+                លើស / អាប់: ${{ payAmountDiff.toFixed(2) }}
+              </span>
+              <span
+                v-else-if="payAmountDiff < 0"
+                class="font-semibold text-amber-600 dark:text-amber-400"
+              >
+                ខ្វះ: ${{ Math.abs(payAmountDiff).toFixed(2) }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Optional Note -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+              ចំណាំបន្ថែម (Optional)
+            </label>
+            <UInput
+              v-model="payNote"
+              size="sm"
+              placeholder="ឧទាហរណ៍: បាញ់ចូល ABA រួចរាល់..."
+            />
+          </div>
+
+          <!-- Actions -->
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              :disabled="isPayingOrder"
+              @click="isPayModalOpen = false"
+            >
+              បោះបង់
+            </UButton>
+            <UButton
+              color="success"
+              icon="i-heroicons-check-circle"
+              :loading="isPayingOrder"
+              @click="handleConfirmStaffPayment"
+            >
+              បញ្ជាក់ &amp; ផ្ញើចូល Telegram
+            </UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

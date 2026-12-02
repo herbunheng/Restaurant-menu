@@ -663,6 +663,22 @@ export type TelegramStaffOrderResult = Order & {
   telegramAlert?: TelegramAlertStatus;
 };
 
+export const TelegramStaffPayInputSchema = z.object({
+  initData: z.string().min(1, 'Telegram initData is required'),
+  orderId: z.string().min(1, 'Order ID is required'),
+  paymentMethod: z.string().min(1, 'Payment method is required'),
+  paymentMethodName: z.string().optional().default(''),
+  paidAmount: z.number().min(0, 'Paid amount must be 0 or greater'),
+  note: z.string().optional().default(''),
+});
+export type TelegramStaffPayInput = z.infer<typeof TelegramStaffPayInputSchema>;
+
+export type TelegramStaffPayResult = Order & {
+  paidAmount: number;
+  paymentMethodName: string;
+  telegramAlert?: TelegramAlertStatus;
+};
+
 export const TelegramRequestOrderInputSchema = z.object({
   initData: z.string().optional().default(''),
   tableNumber: z.string().optional().default(''),
