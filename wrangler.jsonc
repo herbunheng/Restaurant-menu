@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "restaurant-menu",
-  "pages_build_output_dir": ".output/public",
+  "pages_build_output_dir": "dist",
   "compatibility_date": "2026-07-20",
   "compatibility_flags": [
     "nodejs_compat"
@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "restaurant-menu-db",
-      "database_id": "local-db-id",
+      "database_id": "ce8872ef-734c-4fe8-991f-b07407b24359",
       "migrations_dir": "./drizzle"
     }
   ],
@@ -22,7 +22,7 @@
   "kv_namespaces": [
     {
       "binding": "RATE_LIMIT_KV",
-      "id": "rate_limit_kv_id"
+      "id": "ce5c0b32145a43628c347ff51ac48dbf"
     }
   ]
 }

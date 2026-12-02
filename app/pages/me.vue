@@ -34,7 +34,10 @@ const botUsername = computed(() => publicConfig.value?.telegramBotUsername ?? ''
 const hasAutoTriedLogin = ref(false)
 watch(
   [isTelegram, telegramInitData, isLoggedIn],
-  async ([tg, initData, loggedIn]) => {
+  async ([tg, initData, loggedIn], [, prevInitData]) => {
+    if (initData && prevInitData && initData !== prevInitData && telegramLoginError.value) {
+      hasAutoTriedLogin.value = false
+    }
     if (tg && initData && !loggedIn && !hasAutoTriedLogin.value && !isTelegramLoggingIn.value) {
       hasAutoTriedLogin.value = true
       await handleTelegramMiniAppLogin()

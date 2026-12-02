@@ -17,7 +17,7 @@
     "db:seed:prod": "wrangler d1 execute DB --remote --file=./drizzle/seed.sql",
     "db:backup:local": "node scripts/backup-local.mjs",
     "db:restore:local": "node scripts/restore-local.mjs",
-    "deploy": "nuxt build && wrangler pages deploy .output/public --project-name=restaurant-menu"
+    "deploy": "nuxt build && wrangler pages deploy dist --project-name=restaurant-menu"
   },
   "dependencies": {
     "@hono/zod-openapi": "^0.19.1",

@@ -34,7 +34,12 @@ async function verifyTelegramInitData(
   botToken: string,
 ): Promise<{ valid: boolean; userId: number | null; firstName: string; lastName: string; username: string; photoUrl: string; reason?: string }> {
   try {
-    const params = new URLSearchParams(initData);
+    let normalizedInitData = initData.trim();
+    let params = new URLSearchParams(normalizedInitData);
+    if (!params.get('hash') && normalizedInitData.includes('%26')) {
+      normalizedInitData = decodeURIComponent(normalizedInitData);
+      params = new URLSearchParams(normalizedInitData);
+    }
     const hash = params.get('hash');
     if (!hash) return { valid: false, userId: null, firstName: '', lastName: '', username: '', photoUrl: '', reason: 'Missing hash' };
 

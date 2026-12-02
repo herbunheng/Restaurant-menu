@@ -88,6 +88,14 @@ function extractLaunchPayload(): { hasHint: boolean, initData: string, user: Tel
     }
   }
 
+  if (rawInitData && !rawInitData.includes('&') && rawInitData.includes('%26')) {
+    try {
+      rawInitData = decodeURIComponent(rawInitData)
+    } catch {
+      // Ignore malformed URI encoding
+    }
+  }
+
   let parsedUser: TelegramWebAppUser | null = null
   if (rawInitData) {
     try {
