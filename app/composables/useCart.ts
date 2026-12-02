@@ -10,6 +10,8 @@ const CART_STORAGE_KEY = 'restaurant_menu_cart_v1'
 export function useCart() {
   const cartItems = useState<CartItem[]>('public-cart-items', () => [])
   const isCartLoaded = useState<boolean>('public-cart-loaded', () => false)
+  const targetTable = useState<string>('staff-target-table', () => '')
+  const targetOrderId = useState<string>('staff-target-order-id', () => '')
 
   function loadCart() {
     if (!import.meta.client || isCartLoaded.value) return
@@ -122,16 +124,30 @@ export function useCart() {
     saveCart()
   }
 
+  function setOrderTarget(tableNumber: string, existingOrderId = '') {
+    targetTable.value = tableNumber
+    targetOrderId.value = existingOrderId
+  }
+
+  function clearOrderTarget() {
+    targetTable.value = ''
+    targetOrderId.value = ''
+  }
+
   return {
     cartItems,
     cartCount,
     cartSubtotal,
     cartSubtotalKhr,
+    targetTable,
+    targetOrderId,
     getItemQuantityInCart,
     addToCart,
     updateQuantity,
     updateItemNote,
     removeFromCart,
-    clearCart
+    clearCart,
+    setOrderTarget,
+    clearOrderTarget
   }
 }

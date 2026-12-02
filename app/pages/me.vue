@@ -1,5 +1,15 @@
 <script setup lang="ts">
-const { isTelegram, telegramUser, telegramDisplayName, telegramColorScheme } = useTelegramWebApp()
+const {
+  isTelegram,
+  telegramUser,
+  telegramDisplayName,
+  telegramColorScheme,
+  isStaff,
+  staffProfile,
+  isVerifyingRole,
+  roleVerifyReason,
+  verifyTelegramRole
+} = useTelegramWebApp()
 const { user, isLoggedIn } = useAuth()
 
 const initials = computed(() => {
@@ -40,12 +50,28 @@ const initials = computed(() => {
           >
             @{{ telegramUser.username }}
           </p>
-          <span
-            class="inline-flex items-center gap-1.5 mt-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+          <div class="flex items-center gap-2 flex-wrap mt-2">
+            <span
+              v-if="isStaff && staffProfile"
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Staff · {{ staffProfile.name }} ({{ staffProfile.role }})
+            </span>
+            <span
+              v-else
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-sky-500" />
+              Customer
+            </span>
+          </div>
+          <p
+            v-if="!isStaff && roleVerifyReason"
+            class="mt-2 text-xs text-amber-600 dark:text-amber-400"
           >
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Telegram Connected
-          </span>
+            {{ roleVerifyReason }}
+          </p>
         </div>
       </div>
 
@@ -73,15 +99,28 @@ const initials = computed(() => {
         </div>
       </div>
 
-      <UButton
-        to="/"
-        color="primary"
-        block
-        size="md"
-        icon="i-heroicons-squares-2x2"
-      >
-        Browse Menu
-      </UButton>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <UButton
+          to="/"
+          color="primary"
+          block
+          size="md"
+          icon="i-heroicons-squares-2x2"
+        >
+          Browse Menu
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          block
+          size="md"
+          :loading="isVerifyingRole"
+          icon="i-heroicons-arrow-path"
+          @click="verifyTelegramRole(true)"
+        >
+          Refresh Role
+        </UButton>
+      </div>
     </div>
 
     <!-- Fallback when opened outside Telegram -->

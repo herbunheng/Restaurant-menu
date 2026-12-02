@@ -51,8 +51,8 @@ const defaultSeedStaff: Staff[] = [
     name: 'ពិសិដ្ឋ',
     gender: 'male',
     role: 'chef',
-    telegram: '@piseth_chef',
-    phone: '097 555 888',
+    telegram: '@Her_Bunheng',
+    phone: '0977232236',
     status: 'active',
     createdAt: new Date('2026-01-04'),
     updatedAt: new Date('2026-01-04'),
@@ -72,34 +72,39 @@ const defaultSeedStaff: Staff[] = [
 
 let mockStaffList: Staff[] = [...defaultSeedStaff];
 
-export async function listStaffController(c: Context<AppEnv>) {
-  if (!c.env?.DB) {
-    return c.json(createSuccessResponse(mockStaffList), 200);
+export async function getAllStaffRecords(d1?: AppEnv['Bindings']['DB']): Promise<Staff[]> {
+  if (!d1) {
+    return mockStaffList;
   }
 
-  try {
-    const db = getDb(c.env.DB);
-    let rows = await db.select().from(staff).orderBy(desc(staff.createdAt)).all();
+  const db = getDb(d1);
+  let rows = await db.select().from(staff).orderBy(desc(staff.createdAt)).all();
 
-    // Auto-seed initial staff if table is empty
-    if (rows.length === 0) {
-      for (const s of defaultSeedStaff) {
-        await db.insert(staff).values({
-          id: s.id,
-          name: s.name,
-          gender: s.gender,
-          role: s.role,
-          telegram: s.telegram || null,
-          phone: s.phone || null,
-          status: s.status,
-          createdAt: s.createdAt as Date,
-          updatedAt: s.updatedAt as Date,
-        });
-      }
-      rows = await db.select().from(staff).orderBy(desc(staff.createdAt)).all();
+  // Auto-seed initial staff if table is empty
+  if (rows.length === 0) {
+    for (const s of defaultSeedStaff) {
+      await db.insert(staff).values({
+        id: s.id,
+        name: s.name,
+        gender: s.gender,
+        role: s.role,
+        telegram: s.telegram || null,
+        phone: s.phone || null,
+        status: s.status,
+        createdAt: s.createdAt as Date,
+        updatedAt: s.updatedAt as Date,
+      });
     }
+    rows = await db.select().from(staff).orderBy(desc(staff.createdAt)).all();
+  }
 
-    return c.json(createSuccessResponse(rows as Staff[]), 200);
+  return rows as Staff[];
+}
+
+export async function listStaffController(c: Context<AppEnv>) {
+  try {
+    const rows = await getAllStaffRecords(c.env?.DB);
+    return c.json(createSuccessResponse(rows), 200);
   } catch (err: any) {
     return c.json(createErrorResponse('DB_ERROR', err.message || 'Failed to list staff'), 500);
   }
@@ -157,6 +162,9 @@ export async function createStaffController(c: Context<AppEnv>) {
 
 export async function updateStaffController(c: Context<AppEnv>) {
   const id = c.req.param('id');
+  if (!id) {
+    return c.json(createErrorResponse('VALIDATION_ERROR', 'Staff ID is required'), 400);
+  }
   const body = await c.req.json();
   const parsed = UpdateStaffInputSchema.safeParse(body);
 
@@ -221,6 +229,9 @@ export async function updateStaffController(c: Context<AppEnv>) {
 
 export async function deleteStaffController(c: Context<AppEnv>) {
   const id = c.req.param('id');
+  if (!id) {
+    return c.json(createErrorResponse('VALIDATION_ERROR', 'Staff ID is required'), 400);
+  }
 
   if (!c.env?.DB) {
     const idx = mockStaffList.findIndex((s) => s.id === id);

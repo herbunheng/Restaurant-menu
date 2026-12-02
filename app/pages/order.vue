@@ -1,44 +1,122 @@
 <script setup lang="ts">
 import { formatRiel } from '@restaurant-menu/shared'
-import type { CreateOrderInput, Order } from '@restaurant-menu/shared'
+import type {
+  Order,
+  TelegramRequestOrderInput,
+  TelegramStaffOrderInput
+} from '@restaurant-menu/shared'
 
 const {
   cartItems,
   cartCount,
   cartSubtotal,
   cartSubtotalKhr,
+  targetTable,
+  targetOrderId,
   updateQuantity,
   updateItemNote,
   removeFromCart,
-  clearCart
+  clearCart,
+  setOrderTarget,
+  clearOrderTarget
 } = useCart()
-const { telegramDisplayName, telegramUser, hapticImpact, hapticNotify } = useTelegramWebApp()
+const {
+  telegramInitData,
+  isStaff,
+  staffProfile,
+  hapticImpact,
+  hapticNotify
+} = useTelegramWebApp()
 const { $api } = useApi()
 const toast = useToast()
 
+// Staff Mode: All active table orders + optional pending cart
+type StaffOrderMode = 'new' | 'existing'
+const staffOrderMode = ref<StaffOrderMode>('new')
+const activeOrders = ref<Order[]>([])
+const isLoadingActiveOrders = ref(false)
+const selectedExistingOrderId = ref<string>('')
+
 const tablePresets = ['តុ 1', 'តុ 2', 'តុ 3', 'តុ 4', 'តុ 5', 'តុ 6', 'ខ្ចប់']
-const selectedTable = ref('តុ 1')
+const selectedTable = ref(targetTable.value || 'តុ 1')
+const customerTable = ref('')
 const orderNote = ref('')
 const isSubmitting = ref(false)
-const placedOrder = ref<Order | null>(null)
+const customerRequestStatus = ref<{ sent: boolean, message: string } | null>(null)
+
+async function fetchActiveTables() {
+  if (!isStaff.value) return
+  isLoadingActiveOrders.value = true
+  try {
+    const rows = await $api<Order[]>('/api/orders/active')
+    activeOrders.value = rows ?? []
+    if (targetOrderId.value) {
+      staffOrderMode.value = 'existing'
+      selectedExistingOrderId.value = targetOrderId.value
+    } else if (!selectedExistingOrderId.value && activeOrders.value.length > 0) {
+      selectedExistingOrderId.value = activeOrders.value[0]?.id ?? ''
+    }
+  } catch {
+    activeOrders.value = []
+  } finally {
+    isLoadingActiveOrders.value = false
+  }
+}
+
+watch(
+  isStaff,
+  (staffActive) => {
+    if (staffActive && import.meta.client) {
+      fetchActiveTables()
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  if (isStaff.value) {
+    fetchActiveTables()
+  }
+})
 
 function selectTablePreset(preset: string) {
   selectedTable.value = preset
   hapticImpact('light')
 }
 
-async function handleSubmitOrder() {
-  if (!cartItems.value.length || isSubmitting.value) return
+async function handleAddMoreToTable(ord: Order) {
+  hapticImpact('light')
+  setOrderTarget(ord.tableNumber, ord.id)
+  await navigateTo('/')
+}
 
-  const tableNumber = selectedTable.value.trim() || 'ខ្ចប់'
-  const customerTag = telegramDisplayName.value
-    ? `${telegramDisplayName.value}${telegramUser.value?.username ? ` (@${telegramUser.value.username})` : ''}`
-    : ''
-  const combinedNote = [customerTag ? `Telegram: ${customerTag}` : '', orderNote.value.trim()]
-    .filter(Boolean)
-    .join(' | ')
+async function handleStartNewTableOrder() {
+  hapticImpact('light')
+  clearOrderTarget()
+  await navigateTo('/')
+}
 
-  const payload: CreateOrderInput = {
+async function handleStaffSubmitOrder() {
+  if (!cartItems.value.length || isSubmitting.value || !isStaff.value) return
+
+  if (staffOrderMode.value === 'existing' && !selectedExistingOrderId.value) {
+    toast.add({
+      title: 'Select Table',
+      description: 'Please select an active table to add items.',
+      color: 'warning',
+      icon: 'i-heroicons-exclamation-circle'
+    })
+    return
+  }
+
+  const targetExisting = activeOrders.value.find(o => o.id === selectedExistingOrderId.value)
+  const tableNumber = staffOrderMode.value === 'existing'
+    ? (targetExisting?.tableNumber || selectedTable.value.trim() || 'ខ្ចប់')
+    : (selectedTable.value.trim() || 'ខ្ចប់')
+
+  const payload: TelegramStaffOrderInput = {
+    initData: telegramInitData.value,
+    existingOrderId: staffOrderMode.value === 'existing' ? selectedExistingOrderId.value : undefined,
     tableNumber,
     items: cartItems.value.map(item => ({
       menuItemId: item.menuItemId,
@@ -49,36 +127,77 @@ async function handleSubmitOrder() {
       subtotal: Number((item.price * item.quantity).toFixed(2)),
       note: item.note ?? ''
     })),
-    discount: 0,
-    paymentMethod: 'cash',
-    paymentStatus: 'pending',
-    cashierName: customerTag || 'Telegram',
-    waiterName: '',
-    billedBy: '',
-    note: combinedNote
+    note: orderNote.value.trim()
   }
 
   isSubmitting.value = true
   try {
-    const created = await $api<Order>('/api/orders', {
+    const saved = await $api<Order>('/api/telegram/staff-order', {
       method: 'POST',
       body: payload
     })
-    placedOrder.value = created
     clearCart()
+    clearOrderTarget()
     orderNote.value = ''
     hapticNotify('success')
     toast.add({
-      title: `Order #${created.orderNumber} Placed`,
-      description: `${created.tableNumber} · $${Number(created.totalAmount).toFixed(2)}`,
+      title: `POS Order #${saved.orderNumber} Saved`,
+      description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
+    await fetchActiveTables()
   } catch (err: unknown) {
     hapticNotify('error')
-    const message = err instanceof Error ? err.message : 'Failed to place order'
+    const message = err instanceof Error ? err.message : 'Failed to save staff order'
     toast.add({
       title: 'Order Failed',
+      description: message,
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function handleCustomerRequestStaff() {
+  if (!cartItems.value.length || isSubmitting.value) return
+
+  const payload: TelegramRequestOrderInput = {
+    initData: telegramInitData.value,
+    tableNumber: customerTable.value.trim(),
+    items: cartItems.value.map(item => ({
+      menuItemId: item.menuItemId,
+      name: item.name,
+      variantLabel: item.variantLabel ?? '',
+      price: Number(item.price) || 0,
+      quantity: item.quantity,
+      subtotal: Number((item.price * item.quantity).toFixed(2)),
+      note: item.note ?? ''
+    })),
+    note: orderNote.value.trim()
+  }
+
+  isSubmitting.value = true
+  try {
+    const res = await $api<{ sent: boolean, message: string }>('/api/telegram/request-order', {
+      method: 'POST',
+      body: payload
+    })
+    customerRequestStatus.value = res
+    hapticNotify('success')
+    toast.add({
+      title: res.sent ? 'Request Sent to Staff' : 'Cart Ready',
+      description: res.message,
+      color: 'success',
+      icon: 'i-heroicons-bell-alert'
+    })
+  } catch (err: unknown) {
+    hapticNotify('error')
+    const message = err instanceof Error ? err.message : 'Failed to send request'
+    toast.add({
+      title: 'Request Error',
       description: message,
       color: 'error',
       icon: 'i-heroicons-exclamation-triangle'
@@ -90,67 +209,421 @@ async function handleSubmitOrder() {
 </script>
 
 <template>
-  <div class="container mx-auto max-w-lg px-4 py-5 space-y-4">
+  <div class="container mx-auto max-w-lg px-4 py-5 space-y-5">
     <!-- Top Page Bar -->
     <div class="flex items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
-          <UIcon
-            name="i-heroicons-shopping-bag"
-            class="w-5 h-5 text-primary-600 dark:text-primary-400"
-          />
-          <span>My Order</span>
-        </h1>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-lg font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+            <UIcon
+              name="i-heroicons-shopping-bag"
+              class="w-5 h-5 text-primary-600 dark:text-primary-400"
+            />
+            <span>{{ isStaff ? 'Table Orders' : 'My Cart' }}</span>
+          </h1>
+          <ClientOnly>
+            <span
+              v-if="isStaff && staffProfile"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+            >
+              {{ staffProfile.name }} · {{ staffProfile.role }}
+            </span>
+          </ClientOnly>
+        </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          ពិនិត្យមុខម្ហូបដែលអ្នកបានជ្រើសរើស (Add to Cart)
+          {{
+            isStaff
+              ? 'រាល់តុដែលបាន Order ទាំងអស់ (All Active Tables)'
+              : 'ពិនិត្យបញ្ជីមុខម្ហូប និងតម្លៃសរុបដែលអ្នកបានរើស (Add to Cart)'
+          }}
         </p>
       </div>
 
       <ClientOnly>
-        <button
-          v-if="cartItems.length > 0"
-          type="button"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer"
-          @click="clearCart"
-        >
-          Clear All
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <UButton
+            v-if="isStaff"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            :loading="isLoadingActiveOrders"
+            icon="i-heroicons-arrow-path"
+            @click="fetchActiveTables"
+          >
+            Refresh
+          </UButton>
+          <button
+            v-if="cartItems.length > 0"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer"
+            @click="clearCart"
+          >
+            Clear Cart
+          </button>
+        </div>
       </ClientOnly>
     </div>
 
-    <!-- Order Placed Success Card -->
-    <div
-      v-if="placedOrder && cartItems.length === 0"
-      class="rounded-3xl bg-white dark:bg-gray-900 border border-emerald-200 dark:border-emerald-900/60 p-6 text-center space-y-4 shadow-xs"
-    >
-      <div class="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center">
-        <UIcon
-          name="i-heroicons-check-circle"
-          class="w-8 h-8 text-emerald-600 dark:text-emerald-400"
-        />
-      </div>
-      <div class="space-y-1">
-        <h2 class="text-base font-extrabold text-gray-900 dark:text-white">
-          Order #{{ placedOrder.orderNumber }} Sent!
-        </h2>
-        <p class="text-xs text-gray-500 dark:text-gray-400">
-          {{ placedOrder.tableNumber }} · Total ${{ Number(placedOrder.totalAmount).toFixed(2) }} ({{ formatRiel(placedOrder.totalAmount) }} ៛)
-        </p>
-      </div>
-      <UButton
-        to="/"
-        color="primary"
-        block
-        @click="placedOrder = null"
-      >
-        Order More Items
-      </UButton>
-    </div>
-
     <ClientOnly>
-      <!-- Empty Cart State -->
+      <!-- ══════ STAFF: PENDING CART CONFIRMATION (if items in cart) ══════ -->
       <div
-        v-if="cartItems.length === 0 && !placedOrder"
+        v-if="isStaff && cartItems.length > 0"
+        class="space-y-3"
+      >
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold uppercase tracking-wide text-primary-600 dark:text-primary-400">
+            Pending Items to Confirm ({{ cartCount }})
+          </h2>
+        </div>
+
+        <div class="space-y-2">
+          <div
+            v-for="(item, idx) in cartItems"
+            :key="`${item.menuItemId}-${item.variantLabel}-${idx}`"
+            class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-3 shadow-xs space-y-2"
+          >
+            <div class="flex items-start gap-3">
+              <div class="w-12 h-12 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0">
+                <NuxtImg
+                  v-if="item.imageUrl"
+                  :src="item.imageUrl"
+                  :alt="item.name"
+                  class="w-full h-full object-cover"
+                />
+                <div
+                  v-else
+                  class="w-full h-full flex items-center justify-center"
+                >
+                  <UIcon
+                    name="i-heroicons-photo"
+                    class="w-5 h-5 text-gray-300 dark:text-gray-600"
+                  />
+                </div>
+              </div>
+
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-sm font-bold text-gray-900 dark:text-white leading-snug line-clamp-2">
+                      {{ item.name }}
+                    </p>
+                    <p
+                      v-if="item.variantLabel"
+                      class="text-[11px] font-semibold text-primary-600 dark:text-primary-400"
+                    >
+                      {{ item.variantLabel }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="p-1 rounded-lg text-gray-400 hover:text-rose-500 cursor-pointer shrink-0"
+                    @click="removeFromCart(idx)"
+                  >
+                    <UIcon
+                      name="i-heroicons-trash"
+                      class="w-4 h-4"
+                    />
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 mt-1.5">
+                  <span class="text-sm font-black text-gray-900 dark:text-white">
+                    ${{ (item.price * item.quantity).toFixed(2) }}
+                  </span>
+                  <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-800 rounded-xl p-0.5">
+                    <button
+                      type="button"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white dark:hover:bg-gray-700 cursor-pointer"
+                      @click="updateQuantity(idx, item.quantity - 1)"
+                    >
+                      <UIcon
+                        name="i-heroicons-minus"
+                        class="w-3.5 h-3.5"
+                      />
+                    </button>
+                    <span class="w-5 text-center text-xs font-bold">{{ item.quantity }}</span>
+                    <button
+                      type="button"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white dark:hover:bg-gray-700 cursor-pointer"
+                      @click="updateQuantity(idx, item.quantity + 1)"
+                    >
+                      <UIcon
+                        name="i-heroicons-plus"
+                        class="w-3.5 h-3.5"
+                      />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <input
+              :value="item.note"
+              type="text"
+              placeholder="Note for this item..."
+              class="w-full px-3 py-1.5 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+              @input="updateItemNote(idx, ($event.target as HTMLInputElement).value)"
+            >
+          </div>
+        </div>
+
+        <!-- Table Picker + Confirm -->
+        <div class="rounded-2xl bg-white dark:bg-gray-900 border border-emerald-200 dark:border-emerald-900/60 p-4 space-y-3 shadow-xs">
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-gray-800">
+            <button
+              type="button"
+              class="py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              :class="
+                staffOrderMode === 'new'
+                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              "
+              @click="staffOrderMode = 'new'"
+            >
+              New Table (តុថ្មី)
+            </button>
+            <button
+              type="button"
+              class="py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              :class="
+                staffOrderMode === 'existing'
+                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              "
+              @click="staffOrderMode = 'existing'; fetchActiveTables()"
+            >
+              Active Table ({{ activeOrders.length }})
+            </button>
+          </div>
+
+          <div
+            v-if="staffOrderMode === 'new'"
+            class="space-y-2"
+          >
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in tablePresets"
+                :key="preset"
+                type="button"
+                class="px-3 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                :class="
+                  selectedTable === preset
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
+                "
+                @click="selectTablePreset(preset)"
+              >
+                {{ preset }}
+              </button>
+            </div>
+            <input
+              v-model="selectedTable"
+              type="text"
+              placeholder="Or enter custom table..."
+              class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            >
+          </div>
+
+          <div
+            v-else
+            class="grid grid-cols-2 gap-2"
+          >
+            <button
+              v-for="ord in activeOrders"
+              :key="ord.id"
+              type="button"
+              class="p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer"
+              :class="
+                selectedExistingOrderId === ord.id
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 font-bold'
+                  : 'border-gray-200 dark:border-gray-700'
+              "
+              @click="selectedExistingOrderId = ord.id"
+            >
+              <p class="font-bold truncate">
+                {{ ord.tableNumber }}
+              </p>
+              <p class="text-[11px] opacity-80">
+                #{{ ord.orderNumber }} · ${{ Number(ord.totalAmount).toFixed(2) }}
+              </p>
+            </button>
+          </div>
+
+          <UButton
+            color="primary"
+            size="lg"
+            block
+            :loading="isSubmitting"
+            icon="i-heroicons-check-circle"
+            @click="handleStaffSubmitOrder"
+          >
+            Confirm Order · ${{ cartSubtotal.toFixed(2) }}
+          </UButton>
+        </div>
+      </div>
+
+      <!-- ══════ STAFF: ALL ACTIVE TABLES BOARD (Visible to ALL Staff) ══════ -->
+      <div
+        v-if="isStaff"
+        class="space-y-3"
+      >
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold uppercase tracking-wide text-gray-600 dark:text-gray-400">
+            Active Tables ({{ activeOrders.length }})
+          </h2>
+          <UButton
+            size="xs"
+            color="primary"
+            variant="soft"
+            icon="i-heroicons-plus"
+            @click="handleStartNewTableOrder"
+          >
+            New Order
+          </UButton>
+        </div>
+
+        <div
+          v-if="isLoadingActiveOrders && activeOrders.length === 0"
+          class="space-y-2.5"
+        >
+          <div
+            v-for="i in 3"
+            :key="i"
+            class="h-28 rounded-2xl bg-gray-100 dark:bg-gray-800 animate-pulse"
+          />
+        </div>
+
+        <div
+          v-else-if="activeOrders.length === 0"
+          class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-8 text-center space-y-3 shadow-xs"
+        >
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+            <UIcon
+              name="i-heroicons-clipboard-document-list"
+              class="w-7 h-7 text-gray-400"
+            />
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-bold text-gray-900 dark:text-white">
+              មិនទាន់មានតុដែលបាន Order នៅឡើយទេ
+            </p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              ជ្រើសរើសមុខម្ហូបនៅទំព័រមុខ រួចជ្រើសលេខតុ និង Confirm Order។
+            </p>
+          </div>
+          <UButton
+            color="primary"
+            icon="i-heroicons-squares-2x2"
+            @click="handleStartNewTableOrder"
+          >
+            Browse Menu
+          </UButton>
+        </div>
+
+        <div
+          v-else
+          class="space-y-3"
+        >
+          <div
+            v-for="ord in activeOrders"
+            :key="ord.id"
+            class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs space-y-3"
+          >
+            <!-- Table Header -->
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base font-black text-gray-900 dark:text-white">
+                    {{ ord.tableNumber }}
+                  </span>
+                  <span class="text-xs font-mono text-gray-500 dark:text-gray-400">
+                    #{{ ord.orderNumber }}
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                    :class="
+                      ord.paymentStatus === 'billed'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    "
+                  >
+                    {{ ord.paymentStatus }}
+                  </span>
+                </div>
+                <p
+                  v-if="ord.waiterName || ord.cashierName"
+                  class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5"
+                >
+                  Staff: <span class="font-semibold">{{ ord.waiterName || ord.cashierName }}</span>
+                </p>
+              </div>
+
+              <div class="text-right shrink-0">
+                <p class="text-base font-black text-primary-600 dark:text-primary-400">
+                  ${{ Number(ord.totalAmount).toFixed(2) }}
+                </p>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                  {{ formatRiel(ord.totalAmount) }} ៛
+                </p>
+              </div>
+            </div>
+
+            <!-- Ordered Items -->
+            <div class="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800 pt-2 text-xs">
+              <div
+                v-for="(item, i) in ord.items"
+                :key="`${ord.id}-item-${i}`"
+                class="py-1.5 flex items-start justify-between gap-2"
+              >
+                <div class="min-w-0">
+                  <p class="font-semibold text-gray-800 dark:text-gray-200">
+                    {{ item.name }}
+                    <span
+                      v-if="item.variantLabel"
+                      class="text-primary-600 dark:text-primary-400"
+                    >
+                      ({{ item.variantLabel }})
+                    </span>
+                    <span class="font-bold text-gray-900 dark:text-white"> ×{{ item.quantity }}</span>
+                  </p>
+                  <p
+                    v-if="item.note"
+                    class="text-[11px] text-amber-600 dark:text-amber-400"
+                  >
+                    Note: {{ item.note }}
+                  </p>
+                </div>
+                <span class="font-bold text-gray-700 dark:text-gray-300 shrink-0">
+                  ${{ Number(item.subtotal).toFixed(2) }}
+                </span>
+              </div>
+            </div>
+
+            <p
+              v-if="ord.note"
+              class="text-[11px] px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300"
+            >
+              📝 {{ ord.note }}
+            </p>
+
+            <div class="flex justify-end pt-1">
+              <UButton
+                size="xs"
+                color="primary"
+                variant="soft"
+                icon="i-heroicons-plus"
+                @click="handleAddMoreToTable(ord)"
+              >
+                ថែមម្ហូបចូល {{ ord.tableNumber }}
+              </UButton>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════ CUSTOMER: EMPTY CART ══════ -->
+      <div
+        v-else-if="cartItems.length === 0"
         class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-8 text-center space-y-4 shadow-xs"
       >
         <div class="mx-auto w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
@@ -161,7 +634,7 @@ async function handleSubmitOrder() {
         </div>
         <div class="space-y-1">
           <h2 class="text-base font-bold text-gray-900 dark:text-white">
-            Your order is empty
+            Your cart is empty
           </h2>
           <p class="text-xs text-gray-500 dark:text-gray-400">
             ជ្រើសរើសមុខម្ហូប ឬភេសជ្ជៈពីទំព័រមុខដើម្បីបន្ថែមចូលកន្ត្រក។
@@ -176,9 +649,8 @@ async function handleSubmitOrder() {
         </UButton>
       </div>
 
-      <!-- Cart Items & Checkout -->
-      <template v-else-if="cartItems.length > 0">
-        <!-- Items List -->
+      <!-- ══════ CUSTOMER: CART ITEMS & CALL STAFF ══════ -->
+      <template v-else>
         <div class="space-y-2.5">
           <div
             v-for="(item, idx) in cartItems"
@@ -274,57 +746,36 @@ async function handleSubmitOrder() {
           </div>
         </div>
 
-        <!-- Table & Note Card -->
         <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 space-y-3 shadow-xs">
-          <div class="space-y-2">
-            <label class="text-xs font-bold text-gray-700 dark:text-gray-300 block">
-              Table / Pickup (ជ្រើសតុ ឬ ខ្ចប់)
-            </label>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="preset in tablePresets"
-                :key="preset"
-                type="button"
-                class="px-3 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                :class="
-                  selectedTable === preset
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                "
-                @click="selectTablePreset(preset)"
-              >
-                {{ preset }}
-              </button>
-            </div>
+          <div class="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50">
+            <UIcon
+              name="i-heroicons-information-circle"
+              class="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5"
+            />
+            <p class="text-xs text-sky-800 dark:text-sky-200 leading-relaxed">
+              សូមបង្ហាញបញ្ជីមុខម្ហូបនេះទៅកាន់បុគ្គលិកបម្រើការងារ ឬបញ្ចូលលេខតុហើយចុច <strong>Call Staff</strong> ដើម្បីឱ្យបុគ្គលិកបញ្ជូនចូលប្រព័ន្ធ।
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
-              v-model="selectedTable"
+              v-model="customerTable"
               type="text"
-              placeholder="Or enter table / name..."
+              placeholder="Table No. (optional, e.g. តុ 2)"
+              class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            >
+            <input
+              v-model="orderNote"
+              type="text"
+              placeholder="Note for staff (optional)..."
               class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
             >
           </div>
 
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-gray-700 dark:text-gray-300 block">
-              Order Note (សំណូមពរបន្ថែម)
-            </label>
-            <textarea
-              v-model="orderNote"
-              rows="2"
-              placeholder="Optional note for kitchen / cashier..."
-              class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-            />
-          </div>
-        </div>
-
-        <!-- Summary & Submit -->
-        <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 space-y-3 shadow-xs">
-          <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-            <span>Items ({{ cartCount }})</span>
-            <span>{{ selectedTable || 'ខ្ចប់' }}</span>
-          </div>
-          <div class="flex items-baseline justify-between">
-            <span class="text-sm font-bold text-gray-900 dark:text-white">Total</span>
+          <div class="flex items-baseline justify-between pt-1">
+            <span class="text-sm font-bold text-gray-900 dark:text-white">
+              Estimated Total ({{ cartCount }} items)
+            </span>
             <div class="text-right">
               <p class="text-lg font-black text-primary-600 dark:text-primary-400">
                 ${{ cartSubtotal.toFixed(2) }}
@@ -335,15 +786,28 @@ async function handleSubmitOrder() {
             </div>
           </div>
 
+          <div
+            v-if="customerRequestStatus"
+            class="text-xs text-center font-semibold px-3 py-2 rounded-xl"
+            :class="
+              customerRequestStatus.sent
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+            "
+          >
+            {{ customerRequestStatus.message }}
+          </div>
+
           <UButton
             color="primary"
+            variant="soft"
             size="lg"
             block
             :loading="isSubmitting"
-            icon="i-heroicons-paper-airplane"
-            @click="handleSubmitOrder"
+            icon="i-heroicons-bell-alert"
+            @click="handleCustomerRequestStaff"
           >
-            Place Order
+            Call Staff with This Cart
           </UButton>
         </div>
       </template>

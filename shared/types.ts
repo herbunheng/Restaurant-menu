@@ -628,4 +628,39 @@ export const CartItemSchema = z.object({
 });
 export type CartItem = z.infer<typeof CartItemSchema>;
 
+export const TelegramRoleSchema = z.enum(['staff', 'customer']);
+export type TelegramRole = z.infer<typeof TelegramRoleSchema>;
+
+export const TelegramVerifyInputSchema = z.object({
+  initData: z.string().min(1, 'Telegram initData is required'),
+});
+export type TelegramVerifyInput = z.infer<typeof TelegramVerifyInputSchema>;
+
+export const TelegramVerifyResultSchema = z.object({
+  verified: z.boolean(),
+  role: TelegramRoleSchema,
+  user: TelegramWebAppUserSchema.nullable(),
+  staff: StaffSchema.nullable(),
+  reason: z.string().optional(),
+});
+export type TelegramVerifyResult = z.infer<typeof TelegramVerifyResultSchema>;
+
+export const TelegramStaffOrderInputSchema = z.object({
+  initData: z.string().min(1, 'Telegram initData is required'),
+  existingOrderId: z.string().optional(),
+  tableNumber: z.string().min(1, 'Table number is required'),
+  items: z.array(OrderItemSchema).min(1, 'Order must contain at least one item'),
+  note: z.string().optional().default(''),
+});
+export type TelegramStaffOrderInput = z.infer<typeof TelegramStaffOrderInputSchema>;
+
+export const TelegramRequestOrderInputSchema = z.object({
+  initData: z.string().optional().default(''),
+  tableNumber: z.string().optional().default(''),
+  items: z.array(OrderItemSchema).min(1, 'Cart must contain at least one item'),
+  note: z.string().optional().default(''),
+});
+export type TelegramRequestOrderInput = z.infer<typeof TelegramRequestOrderInputSchema>;
+
+
 

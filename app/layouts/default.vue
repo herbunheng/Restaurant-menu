@@ -5,7 +5,8 @@ const {
   telegramUser,
   telegramDisplayName,
   telegramTopInset,
-  telegramBottomInset
+  telegramBottomInset,
+  isStaff
 } = useTelegramWebApp()
 const { cartCount } = useCart()
 const route = useRoute()
@@ -227,7 +228,7 @@ async function handleSelectCategory(categoryId: string) {
                 {{ cartCount > 99 ? '99+' : cartCount }}
               </span>
             </div>
-            <span>Order</span>
+            <span>{{ isStaff ? 'Staff Order' : 'Order' }}</span>
           </NuxtLink>
 
           <NuxtLink
@@ -239,19 +240,25 @@ async function handleSelectCategory(categoryId: string) {
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
             "
           >
-            <UAvatar
-              v-if="telegramUser?.photo_url"
-              :src="telegramUser.photo_url"
-              :alt="telegramDisplayName"
-              size="2xs"
-              class="ring-1"
-              :class="route.path === '/me' ? 'ring-primary-500' : 'ring-transparent'"
-            />
-            <UIcon
-              v-else
-              :name="route.path === '/me' ? 'i-heroicons-user-circle-solid' : 'i-heroicons-user-circle'"
-              class="w-5 h-5"
-            />
+            <div class="relative flex items-center justify-center">
+              <UAvatar
+                v-if="telegramUser?.photo_url"
+                :src="telegramUser.photo_url"
+                :alt="telegramDisplayName"
+                size="2xs"
+                class="ring-1"
+                :class="route.path === '/me' ? 'ring-primary-500' : 'ring-transparent'"
+              />
+              <UIcon
+                v-else
+                :name="route.path === '/me' ? 'i-heroicons-user-circle-solid' : 'i-heroicons-user-circle'"
+                class="w-5 h-5"
+              />
+              <span
+                v-if="isStaff"
+                class="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-gray-950"
+              />
+            </div>
             <span>Me</span>
           </NuxtLink>
         </nav>

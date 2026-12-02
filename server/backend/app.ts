@@ -19,6 +19,7 @@ import { ordersRouter } from './routes/orders';
 import { staffRouter } from './routes/staff';
 import { paymentMethodsRouter } from './routes/payment_methods';
 import { ledgerRouter } from './routes/ledger';
+import { telegramRouter } from './routes/telegram';
 import type { AppEnv } from './types';
 
 export function createApp() {
@@ -71,6 +72,7 @@ export function createApp() {
   app.route('/api/staff', staffRouter);
   app.route('/api/payment-methods', paymentMethodsRouter);
   app.route('/api/ledger', ledgerRouter);
+  app.route('/api/telegram', telegramRouter);
 
   // Root Endpoint
   app.get('/', (c) => {

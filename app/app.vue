@@ -25,12 +25,14 @@ useSeoMeta({
 })
 
 const { autoInitPushNotifications } = useWebPush()
-const { isTelegram, initTelegramWebApp } = useTelegramWebApp()
+const { isTelegram, isRoleVerified, initTelegramWebApp, verifyTelegramRole } = useTelegramWebApp()
 
 onMounted(() => {
   if (import.meta.client) {
     const connected = initTelegramWebApp()
-    if (!connected) {
+    if (connected && !isRoleVerified.value) {
+      verifyTelegramRole()
+    } else if (!connected) {
       // Delay prompting the user for notification permission by 2 minutes (120,000 ms)
       setTimeout(() => {
         autoInitPushNotifications()

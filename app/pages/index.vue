@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { MenuItem, MenuItemVariant, ApiResponse } from '@restaurant-menu/shared'
+import type {
+  MenuItem,
+  MenuItemVariant,
+  ApiResponse,
+  Order,
+  TelegramStaffOrderInput
+} from '@restaurant-menu/shared'
 
 // Fetch menu items — API wraps results in { success, data, timestamp }
 const { data: menuData } = await useAsyncData<MenuItem[]>('home-menu', async () => {
@@ -12,9 +18,125 @@ const menuItems = computed(() => menuData.value ?? [])
 // Shared shift, category, cart, and Telegram helpers
 const { activeShift, activeShift$ } = useShift()
 const { categories, selectedCategoryId } = usePublicCategories()
-const { addToCart, getItemQuantityInCart } = useCart()
-const { hapticImpact } = useTelegramWebApp()
+const {
+  cartItems,
+  cartCount,
+  cartSubtotal,
+  targetTable,
+  targetOrderId,
+  addToCart,
+  getItemQuantityInCart,
+  clearCart,
+  setOrderTarget,
+  clearOrderTarget
+} = useCart()
+const {
+  isStaff,
+  staffProfile,
+  telegramInitData,
+  telegramBottomInset,
+  hapticImpact,
+  hapticNotify
+} = useTelegramWebApp()
+const { $api } = useApi()
 const toast = useToast()
+
+// Staff Table Selection & Confirm Order Modal
+const isTableModalOpen = ref(false)
+const activeTables = ref<Order[]>([])
+const isLoadingTables = ref(false)
+const staffOrderNote = ref('')
+const isConfirmingOrder = ref(false)
+const tablePresets = ['តុ 1', 'តុ 2', 'តុ 3', 'តុ 4', 'តុ 5', 'តុ 6', 'តុ 7', 'តុ 8', 'តុ 9', 'តុ 10', 'ខ្ចប់']
+
+async function fetchActiveTables() {
+  if (!isStaff.value) return
+  isLoadingTables.value = true
+  try {
+    const rows = await $api<Order[]>('/api/orders/active')
+    activeTables.value = rows ?? []
+  } catch {
+    activeTables.value = []
+  } finally {
+    isLoadingTables.value = false
+  }
+}
+
+function openTableSelector() {
+  hapticImpact('light')
+  isTableModalOpen.value = true
+  fetchActiveTables()
+}
+
+function pickTable(tableName: string, existingOrderId?: string) {
+  hapticImpact('light')
+  if (existingOrderId !== undefined) {
+    setOrderTarget(tableName, existingOrderId)
+    return
+  }
+  const existing = activeTables.value.find(o => o.tableNumber === tableName)
+  setOrderTarget(tableName, existing?.id ?? '')
+}
+
+async function confirmStaffOrder() {
+  if (!isStaff.value || !cartItems.value.length || isConfirmingOrder.value) return
+  const chosenTable = targetTable.value.trim()
+  if (!chosenTable) {
+    openTableSelector()
+    return
+  }
+
+  const matchedExisting = targetOrderId.value
+    || activeTables.value.find(o => o.tableNumber === chosenTable)?.id
+    || undefined
+
+  const payload: TelegramStaffOrderInput = {
+    initData: telegramInitData.value,
+    existingOrderId: matchedExisting,
+    tableNumber: chosenTable,
+    items: cartItems.value.map(item => ({
+      menuItemId: item.menuItemId,
+      name: item.name,
+      variantLabel: item.variantLabel ?? '',
+      price: Number(item.price) || 0,
+      quantity: item.quantity,
+      subtotal: Number((item.price * item.quantity).toFixed(2)),
+      note: item.note ?? ''
+    })),
+    note: staffOrderNote.value.trim()
+  }
+
+  isConfirmingOrder.value = true
+  try {
+    const saved = await $api<Order>('/api/telegram/staff-order', {
+      method: 'POST',
+      body: payload
+    })
+    clearCart()
+    clearOrderTarget()
+    staffOrderNote.value = ''
+    isTableModalOpen.value = false
+    hapticNotify('success')
+    toast.add({
+      title: `Order #${saved.orderNumber} Confirmed`,
+      description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+    await navigateTo('/order')
+  } catch (err: unknown) {
+    hapticNotify('error')
+    const message = err instanceof Error ? err.message : 'Failed to confirm order'
+    toast.add({
+      title: 'Confirm Order Failed',
+      description: message,
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+  } finally {
+    isConfirmingOrder.value = false
+  }
+}
 
 // Quick-add / Variant selection modal state
 const selectedModalItem = ref<MenuItem | null>(null)
@@ -125,7 +247,10 @@ function formatPrice(item: MenuItem): string {
 <template>
   <div class="min-h-screen pt-4">
     <!-- ==================== MENU GRID ==================== -->
-    <div class="container mx-auto px-4 pb-16">
+    <div
+      class="container mx-auto px-4 pb-16"
+      :class="{ 'pb-36': isStaff && cartCount > 0 }"
+    >
       <!-- Loading Skeleton -->
       <div
         v-if="!menuData"
@@ -364,6 +489,165 @@ function formatPrice(item: MenuItem): string {
               Add to Order · ${{ (modalUnitPrice * modalQuantity).toFixed(2) }}
             </button>
           </div>
+        </div>
+      </template>
+    </UModal>
+    <!-- Floating Staff Order Bar (Select Table -> Confirm Order -> /order) -->
+    <ClientOnly>
+      <div
+        v-if="isStaff && cartCount > 0"
+        class="fixed inset-x-0 z-30 px-3"
+        :style="{ bottom: `${64 + telegramBottomInset}px` }"
+      >
+        <div
+          class="container mx-auto max-w-lg rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 shadow-lg p-2.5 flex items-center justify-between gap-2"
+        >
+          <div class="min-w-0 pl-1">
+            <p class="text-xs font-extrabold text-gray-900 dark:text-white truncate">
+              {{ cartCount }} items · ${{ cartSubtotal.toFixed(2) }}
+            </p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+              {{ targetTable ? `Table: ${targetTable}` : 'សូមជ្រើសលេខតុមុន Confirm' }}
+            </p>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              class="px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1"
+              :class="
+                targetTable
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300'
+                  : 'border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
+              "
+              @click="openTableSelector"
+            >
+              <UIcon
+                name="i-heroicons-squares-2x2"
+                class="w-3.5 h-3.5"
+              />
+              <span>{{ targetTable || 'ជ្រើសតុ' }}</span>
+            </button>
+
+            <UButton
+              color="primary"
+              size="sm"
+              :loading="isConfirmingOrder"
+              icon="i-heroicons-check-circle"
+              @click="confirmStaffOrder"
+            >
+              Confirm
+            </UButton>
+          </div>
+        </div>
+      </div>
+    </ClientOnly>
+
+    <!-- Staff Table Selector & Confirm Modal -->
+    <UModal v-model:open="isTableModalOpen">
+      <template #content>
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-gray-900 dark:text-white">
+                ជ្រើសរើសលេខតុ (Select Table)
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ cartCount }} items · ${{ cartSubtotal.toFixed(2) }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="p-1 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
+              @click="isTableModalOpen = false"
+            >
+              <UIcon
+                name="i-heroicons-x-mark"
+                class="w-5 h-5"
+              />
+            </button>
+          </div>
+
+          <!-- Active Occupied Tables -->
+          <div
+            v-if="activeTables.length > 0"
+            class="space-y-1.5"
+          >
+            <p class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
+              Active Tables (តុកំពុងបើក — ចុចដើម្បីថែមម្ហូប)
+            </p>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                v-for="ord in activeTables"
+                :key="ord.id"
+                type="button"
+                class="p-2 rounded-xl border text-left text-xs transition-all cursor-pointer"
+                :class="
+                  targetTable === ord.tableNumber && targetOrderId === ord.id
+                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 font-bold'
+                    : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/60'
+                "
+                @click="pickTable(ord.tableNumber, ord.id)"
+              >
+                <p class="font-bold truncate">
+                  {{ ord.tableNumber }}
+                </p>
+                <p class="text-[11px] opacity-80">
+                  #{{ ord.orderNumber }} · ${{ Number(ord.totalAmount).toFixed(2) }}
+                </p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Table Presets -->
+          <div class="space-y-1.5">
+            <p class="text-[11px] font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wide">
+              All Tables (តុទាំងអស់)
+            </p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in tablePresets"
+                :key="preset"
+                type="button"
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                :class="
+                  targetTable === preset
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                "
+                @click="pickTable(preset)"
+              >
+                {{ preset }}
+              </button>
+            </div>
+          </div>
+
+          <input
+            :value="targetTable"
+            type="text"
+            placeholder="ឬវាយលេខតុផ្សេង (Custom table)..."
+            class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            @input="pickTable(($event.target as HTMLInputElement).value, '')"
+          >
+
+          <input
+            v-model="staffOrderNote"
+            type="text"
+            placeholder="Order note (optional)..."
+            class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+          >
+
+          <UButton
+            color="primary"
+            size="lg"
+            block
+            :disabled="!targetTable.trim()"
+            :loading="isConfirmingOrder"
+            icon="i-heroicons-check-circle"
+            @click="confirmStaffOrder"
+          >
+            {{ targetOrderId ? `Confirm & Add to ${targetTable}` : `Confirm Order (${targetTable || '...'})` }}
+          </UButton>
         </div>
       </template>
     </UModal>

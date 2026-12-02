@@ -618,15 +618,15 @@ function getTelegramLink(tg: string | null | undefined): string {
           <!-- Telegram Field -->
           <div>
             <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-              គណនី Telegram (Username ឬ លេខទូរស័ព្ទ)
+              គណនី Telegram (Username ឬ Telegram ID)
             </label>
             <div class="relative">
               <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-xs">@</span>
-              <input v-model="staffForm.telegram" type="text" placeholder="username_telegram (ឧ. sokha_service)"
+              <input v-model="staffForm.telegram" type="text" placeholder="username ឬ Telegram ID (ឧ. sokha_service)"
                 class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500 font-medium" />
             </div>
             <p class="text-[10px] text-gray-400 mt-0.5">
-              សម្រាប់ផ្ញើសារ ឬទាក់ទងការងារតាម Telegram ផ្ទាល់
+              ប្រើសម្រាប់សម្គាល់បុគ្គលិកក្នុង Telegram Mini App (អាចដាក់ @username ឬ Telegram ID ពីទំព័រ Me)
             </p>
           </div>
 
