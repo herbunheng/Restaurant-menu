@@ -16,6 +16,7 @@ interface SiteSettingsForm {
   exchangeRate: number;
   telegramToken: string;
   telegramGroupId: string;
+  telegramBotUsername: string;
   telegramEnabled: boolean;
   resendApiKey: string;
   mailFrom: string;
@@ -49,6 +50,7 @@ const settings = ref<SiteSettingsForm>({
   exchangeRate: 4000,
   telegramToken: '',
   telegramGroupId: '',
+  telegramBotUsername: '',
   telegramEnabled: false,
   resendApiKey: '',
   mailFrom: '',
@@ -82,6 +84,7 @@ function mapToSettingsForm(data?: Partial<SiteSettings> | null): SiteSettingsFor
     exchangeRate: Number(data.exchangeRate) || 4000,
     telegramToken: data.telegramToken || '',
     telegramGroupId: data.telegramGroupId || '',
+    telegramBotUsername: (data as any).telegramBotUsername || '',
     telegramEnabled: Boolean(data.telegramEnabled),
     resendApiKey: data.resendApiKey || '',
     mailFrom: data.mailFrom || '',
@@ -461,6 +464,12 @@ async function handleTestEmail() {
           <UFormField label="Telegram Group Chat ID" size="sm">
             <UInput v-model="settings.telegramGroupId" placeholder="-100123456789"
               icon="i-heroicons-chat-bubble-left-right" class="w-full" />
+          </UFormField>
+
+          <UFormField label="Telegram Bot Username" size="sm"
+            help="Required for Telegram Login Widget on /me page (without @)">
+            <UInput v-model="settings.telegramBotUsername" placeholder="bunheng1dev_bot"
+              icon="i-simple-icons-telegram" class="w-full" />
           </UFormField>
 
           <div class="pt-2">

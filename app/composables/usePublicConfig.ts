@@ -8,6 +8,7 @@ export interface PublicAppConfig {
   allowRegistration?: boolean;
   maintenanceMode?: boolean;
   maintenanceMessage?: string;
+  telegramBotUsername?: string;
 }
 
 const CONFIG_SECRET = "app_public_config_secret_key_2026";

@@ -31,8 +31,24 @@ const {
   hapticImpact,
   hapticNotify
 } = useTelegramWebApp()
+const { user, isLoggedIn } = useAuth()
 const { $api } = useApi()
 const toast = useToast()
+
+// A user can act as staff if:
+// 1. They are inside the Telegram Mini App AND verified as staff, OR
+// 2. They logged in via web (widget or email) with admin/super_admin role
+const isStaffMode = computed(() =>
+  isStaff.value || (isLoggedIn.value && (user.value?.role === 'admin' || user.value?.role === 'super_admin'))
+)
+
+// Display name for staff badge: prefer Telegram staffProfile name, fallback to auth user name
+const staffDisplayName = computed(() =>
+  staffProfile.value?.name ?? user.value?.name ?? ''
+)
+const staffDisplayRole = computed(() =>
+  staffProfile.value?.role ?? user.value?.role ?? ''
+)
 
 // Staff Mode: All active table orders + optional pending cart
 type StaffOrderMode = 'new' | 'existing'
@@ -67,7 +83,7 @@ const isSubmitting = ref(false)
 const customerRequestStatus = ref<{ sent: boolean, message: string } | null>(null)
 
 async function fetchActiveTables() {
-  if (!isStaff.value) return
+  if (!isStaffMode.value) return
   isLoadingActiveOrders.value = true
   try {
     const rows = await $api<Order[]>('/api/orders/active')
@@ -86,7 +102,7 @@ async function fetchActiveTables() {
 }
 
 async function fetchPaymentMethods() {
-  if (!isStaff.value) return
+  if (!isStaffMode.value) return
   try {
     const methods = await $api<PaymentMethodConfig[]>('/api/payment-methods/active')
     activePaymentMethods.value = methods ?? []
@@ -96,7 +112,7 @@ async function fetchPaymentMethods() {
 }
 
 watch(
-  isStaff,
+  isStaffMode,
   (staffActive) => {
     if (staffActive && import.meta.client) {
       fetchActiveTables()
@@ -107,7 +123,7 @@ watch(
 )
 
 onMounted(() => {
-  if (isStaff.value) {
+  if (isStaffMode.value) {
     fetchActiveTables()
     fetchPaymentMethods()
   }
@@ -142,81 +158,69 @@ function openPayModal(ord: Order) {
 }
 
 async function handleConfirmStaffPayment() {
-  if (!selectedPayOrder.value || isPayingOrder.value || !isStaff.value) return
+  if (!selectedPayOrder.value || isPayingOrder.value || !isStaffMode.value) return
 
   const paidAmount = Number(payAmountInput.value)
   if (!Number.isFinite(paidAmount) || paidAmount < 0) {
-    toast.add({
-      title: 'ចំនួនទឹកប្រាក់មិនត្រឹមត្រូវ',
-      description: 'សូមបញ្ចូលចំនួនទឹកប្រាក់ដែលបានទទួលឱ្យបានត្រឹមត្រូវ។',
-      color: 'warning',
-      icon: 'i-heroicons-exclamation-circle'
-    })
+    toast.add({ title: 'ចំនួនទឹកប្រាក់មិនត្រឹមត្រូវ', description: 'សូមបញ្ចូលចំនួនទឹកប្រាក់ដែលបានទទួលឱ្យបានត្រឹមត្រូវ។', color: 'warning', icon: 'i-heroicons-exclamation-circle' })
     return
   }
 
   const methodCode = selectedPayMethodCode.value.trim() || 'cash'
   const methodName = selectedPayMethod.value?.name ?? methodCode
 
-  const payload: TelegramStaffPayInput = {
-    initData: telegramInitData.value,
-    orderId: selectedPayOrder.value.id,
-    paymentMethod: methodCode,
-    paymentMethodName: methodName,
-    paidAmount,
-    note: payNote.value.trim()
-  }
-
   isPayingOrder.value = true
   try {
-    const res = await $api<TelegramStaffPayResult>('/api/telegram/staff-pay', {
-      method: 'POST',
-      body: payload
-    })
-    hapticNotify('success')
-    isPayModalOpen.value = false
-    selectedPayOrder.value = null
-
-    if (res.telegramAlert && !res.telegramAlert.sent) {
+    // ── Telegram Mini App path ──────────────────────────────────────
+    if (isStaff.value && telegramInitData.value) {
+      const payload: TelegramStaffPayInput = {
+        initData: telegramInitData.value,
+        orderId: selectedPayOrder.value.id,
+        paymentMethod: methodCode,
+        paymentMethodName: methodName,
+        paidAmount,
+        note: payNote.value.trim()
+      }
+      const res = await $api<TelegramStaffPayResult>('/api/telegram/staff-pay', { method: 'POST', body: payload })
+      hapticNotify('success')
+      isPayModalOpen.value = false
+      selectedPayOrder.value = null
       toast.add({
-        title: `ទូទាត់ Order #${res.orderNumber} រួចរាល់ (Telegram មិនទាន់ផ្ញើ)`,
-        description: res.telegramAlert.error || 'សូមពិនិត្យការកំណត់ Telegram ក្នុង /admin/settings',
-        color: 'warning',
-        icon: 'i-heroicons-exclamation-triangle'
-      })
-    } else {
-      toast.add({
-        title: `ទូទាត់ Order #${res.orderNumber} ជោគជ័យ`,
-        description: `${res.tableNumber} · ${res.paymentMethodName} · $${Number(res.paidAmount).toFixed(2)}`,
-        color: 'success',
+        title: res.telegramAlert && !res.telegramAlert.sent ? `ទូទាត់ Order #${res.orderNumber} រួចរាល់ (Telegram មិនទាន់ផ្ញើ)` : `ទូទាត់ Order #${res.orderNumber} ជោគជ័យ`,
+        description: res.telegramAlert && !res.telegramAlert.sent ? (res.telegramAlert.error || '') : `${res.tableNumber} · ${res.paymentMethodName} · $${Number(res.paidAmount).toFixed(2)}`,
+        color: res.telegramAlert && !res.telegramAlert.sent ? 'warning' : 'success',
         icon: 'i-heroicons-check-circle'
       })
+
+    // ── Web login path: direct PUT /api/orders/:id ──────────────────
+    } else {
+      const orderId = selectedPayOrder.value.id
+      const orderNum = selectedPayOrder.value.orderNumber
+      const tableNum = selectedPayOrder.value.tableNumber
+      await $api<Order>(`/api/orders/${orderId}`, {
+        method: 'PUT',
+        body: { paymentMethod: methodCode, paymentStatus: 'paid', cashierName: staffDisplayName.value, billedBy: staffDisplayName.value, billedAt: new Date().toISOString(), note: payNote.value.trim() || selectedPayOrder.value.note }
+      })
+      hapticNotify('success')
+      isPayModalOpen.value = false
+      selectedPayOrder.value = null
+      toast.add({ title: `ទូទាត់ Order #${orderNum} ជោគជ័យ`, description: `${tableNum} · ${methodName} · $${paidAmount.toFixed(2)}`, color: 'success', icon: 'i-heroicons-check-circle' })
     }
+
     await fetchActiveTables()
   } catch (err: unknown) {
     hapticNotify('error')
-    const message = err instanceof Error ? err.message : 'Failed to confirm payment'
-    toast.add({
-      title: 'ការបញ្ជាក់បង់ប្រាក់បរាជ័យ',
-      description: message,
-      color: 'error',
-      icon: 'i-heroicons-exclamation-triangle'
-    })
+    toast.add({ title: 'ការបញ្ជាក់បង់ប្រាក់បរាជ័យ', description: err instanceof Error ? err.message : 'Failed to confirm payment', color: 'error', icon: 'i-heroicons-exclamation-triangle' })
   } finally {
     isPayingOrder.value = false
   }
 }
 
 async function handleStaffSubmitOrder() {
-  if (!cartItems.value.length || isSubmitting.value || !isStaff.value) return
+  if (!cartItems.value.length || isSubmitting.value || !isStaffMode.value) return
 
   if (staffOrderMode.value === 'existing' && !selectedExistingOrderId.value) {
-    toast.add({
-      title: 'Select Table',
-      description: 'Please select an active table to add items.',
-      color: 'warning',
-      icon: 'i-heroicons-exclamation-circle'
-    })
+    toast.add({ title: 'Select Table', description: 'Please select an active table to add items.', color: 'warning', icon: 'i-heroicons-exclamation-circle' })
     return
   }
 
@@ -225,57 +229,77 @@ async function handleStaffSubmitOrder() {
     ? (targetExisting?.tableNumber || selectedTable.value.trim() || 'ខ្ចប់')
     : (selectedTable.value.trim() || 'ខ្ចប់')
 
-  const payload: TelegramStaffOrderInput = {
-    initData: telegramInitData.value,
-    existingOrderId: staffOrderMode.value === 'existing' ? selectedExistingOrderId.value : undefined,
-    tableNumber,
-    items: cartItems.value.map(item => ({
-      menuItemId: item.menuItemId,
-      name: item.name,
-      variantLabel: item.variantLabel ?? '',
-      price: Number(item.price) || 0,
-      quantity: item.quantity,
-      subtotal: Number((item.price * item.quantity).toFixed(2)),
-      note: item.note ?? ''
-    })),
-    note: orderNote.value.trim()
-  }
+  const orderItems = cartItems.value.map(item => ({
+    menuItemId: item.menuItemId,
+    name: item.name,
+    variantLabel: item.variantLabel ?? '',
+    price: Number(item.price) || 0,
+    quantity: item.quantity,
+    subtotal: Number((item.price * item.quantity).toFixed(2)),
+    note: item.note ?? ''
+  }))
 
   isSubmitting.value = true
   try {
-    const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', {
-      method: 'POST',
-      body: payload
-    })
-    clearCart()
-    clearOrderTarget()
-    orderNote.value = ''
-    hapticNotify('success')
-    if (saved.telegramAlert && !saved.telegramAlert.sent) {
+    // ── Telegram Mini App path: HMAC-verified staff endpoint ──────────
+    if (isStaff.value && telegramInitData.value) {
+      const payload: TelegramStaffOrderInput = {
+        initData: telegramInitData.value,
+        existingOrderId: staffOrderMode.value === 'existing' ? selectedExistingOrderId.value : undefined,
+        tableNumber,
+        items: orderItems,
+        note: orderNote.value.trim()
+      }
+      const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', { method: 'POST', body: payload })
+      clearCart(); clearOrderTarget(); orderNote.value = ''
+      hapticNotify('success')
       toast.add({
-        title: `POS Order #${saved.orderNumber} Saved (Telegram Not Sent)`,
-        description: saved.telegramAlert.error || 'Check Enable Telegram Alerts & Group ID in /admin/settings',
-        color: 'warning',
-        icon: 'i-heroicons-exclamation-triangle'
-      })
-    } else {
-      toast.add({
-        title: `POS Order #${saved.orderNumber} Saved`,
-        description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
-        color: 'success',
+        title: saved.telegramAlert && !saved.telegramAlert.sent
+          ? `POS Order #${saved.orderNumber} Saved (Telegram Not Sent)`
+          : `POS Order #${saved.orderNumber} Saved`,
+        description: saved.telegramAlert && !saved.telegramAlert.sent
+          ? (saved.telegramAlert.error || 'Check Telegram settings in /admin/settings')
+          : `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
+        color: saved.telegramAlert && !saved.telegramAlert.sent ? 'warning' : 'success',
         icon: 'i-heroicons-check-circle'
       })
+
+    // ── Web login path: direct /api/orders (no initData needed) ──────
+    } else {
+      const subtotal = Number(orderItems.reduce((s, i) => s + i.subtotal, 0).toFixed(2))
+
+      if (staffOrderMode.value === 'existing' && selectedExistingOrderId.value && targetExisting) {
+        // Merge into existing order via PUT
+        const mergedItems = [...targetExisting.items]
+        for (const incoming of orderItems) {
+          const found = mergedItems.find(
+            m => m.menuItemId === incoming.menuItemId && m.variantLabel === incoming.variantLabel
+          )
+          if (found) { found.quantity += incoming.quantity; found.subtotal = Number((found.price * found.quantity).toFixed(2)) }
+          else mergedItems.push(incoming)
+        }
+        const mergedSubtotal = Number(mergedItems.reduce((s, i) => s + i.subtotal, 0).toFixed(2))
+        const saved = await $api<Order>(`/api/orders/${selectedExistingOrderId.value}`, {
+          method: 'PUT',
+          body: { items: mergedItems, tableNumber: targetExisting.tableNumber, waiterName: staffDisplayName.value, note: orderNote.value.trim() || targetExisting.note }
+        })
+        clearCart(); clearOrderTarget(); orderNote.value = ''
+        toast.add({ title: `Order #${saved.orderNumber} Updated`, description: `${saved.tableNumber} · $${mergedSubtotal.toFixed(2)}`, color: 'success', icon: 'i-heroicons-check-circle' })
+      } else {
+        // Create new order via POST
+        const saved = await $api<Order>('/api/orders', {
+          method: 'POST',
+          body: { tableNumber, items: orderItems, discount: 0, paymentMethod: 'cash', paymentStatus: 'pending', cashierName: staffDisplayName.value, waiterName: staffDisplayName.value, note: orderNote.value.trim() }
+        })
+        clearCart(); clearOrderTarget(); orderNote.value = ''
+        toast.add({ title: `Order #${saved.orderNumber} Created`, description: `${saved.tableNumber} · $${subtotal.toFixed(2)}`, color: 'success', icon: 'i-heroicons-check-circle' })
+      }
     }
+
     await fetchActiveTables()
   } catch (err: unknown) {
     hapticNotify('error')
-    const message = err instanceof Error ? err.message : 'Failed to save staff order'
-    toast.add({
-      title: 'Order Failed',
-      description: message,
-      color: 'error',
-      icon: 'i-heroicons-exclamation-triangle'
-    })
+    toast.add({ title: 'Order Failed', description: err instanceof Error ? err.message : 'Failed to save order', color: 'error', icon: 'i-heroicons-exclamation-triangle' })
   } finally {
     isSubmitting.value = false
   }
@@ -339,20 +363,20 @@ async function handleCustomerRequestStaff() {
               name="i-heroicons-shopping-bag"
               class="w-5 h-5 text-primary-600 dark:text-primary-400"
             />
-            <span>{{ isStaff ? 'Table Orders' : 'My Cart' }}</span>
+            <span>{{ isStaffMode ? 'Table Orders' : 'My Cart' }}</span>
           </h1>
           <ClientOnly>
             <span
-              v-if="isStaff && staffProfile"
+              v-if="isStaffMode && (staffProfile || user)"
               class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
             >
-              {{ staffProfile.name }} · {{ staffProfile.role }}
+              {{ staffDisplayName }} · {{ staffDisplayRole }}
             </span>
           </ClientOnly>
         </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">
           {{
-            isStaff
+            isStaffMode
               ? 'រាល់តុដែលបាន Order ទាំងអស់ (All Active Tables)'
               : 'ពិនិត្យបញ្ជីមុខម្ហូប និងតម្លៃសរុបដែលអ្នកបានរើស (Add to Cart)'
           }}
@@ -362,7 +386,7 @@ async function handleCustomerRequestStaff() {
       <ClientOnly>
         <div class="flex items-center gap-1.5 shrink-0">
           <UButton
-            v-if="isStaff"
+            v-if="isStaffMode"
             color="neutral"
             variant="outline"
             size="xs"
@@ -387,7 +411,7 @@ async function handleCustomerRequestStaff() {
     <ClientOnly>
       <!-- ══════ STAFF: PENDING CART CONFIRMATION (if items in cart) ══════ -->
       <div
-        v-if="isStaff && cartItems.length > 0"
+        v-if="isStaffMode && cartItems.length > 0"
         class="space-y-3"
       >
         <div class="flex items-center justify-between">
@@ -584,7 +608,7 @@ async function handleCustomerRequestStaff() {
 
       <!-- ══════ STAFF: ALL ACTIVE TABLES BOARD (Visible to ALL Staff) ══════ -->
       <div
-        v-if="isStaff"
+        v-if="isStaffMode"
         class="space-y-3"
       >
         <div class="flex items-center justify-between">

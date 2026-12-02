@@ -89,6 +89,33 @@ export function useAuth() {
   }
 
   /**
+   * Telegram Login Widget callback (web browser flow)
+   * Receives the signed object from Telegram's official login widget
+   */
+  async function loginWithTelegramWidget(widgetData: {
+    id: number
+    first_name: string
+    last_name?: string
+    username?: string
+    photo_url?: string
+    auth_date: number
+    hash: string
+  }) {
+    isLoading.value = true
+    try {
+      const response = await $api<{ token: string; user: AuthUser }>('/api/auth/telegram-widget', {
+        method: 'POST',
+        body: widgetData,
+      })
+      if (response.token) token.value = response.token
+      user.value = response.user
+      return response
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  /**
    * Telegram WebApp Login / Auto-Register
    * Sends initData to /api/auth/telegram, creates account if first time
    */
@@ -134,6 +161,7 @@ export function useAuth() {
 
   /**
    * Logout user and clear session
+   * Telegram users go back to /me; others go to /auth/login
    */
   async function logout() {
     try {
@@ -141,9 +169,10 @@ export function useAuth() {
     } catch (err) {
       // Ignore errors on logout request
     } finally {
+      const isTelegramUser = user.value?.email?.endsWith('@telegram.local') ?? false;
       token.value = null;
       user.value = null;
-      return navigateTo("/auth/login");
+      return navigateTo(isTelegramUser ? '/me' : '/auth/login');
     }
   }
 
@@ -157,6 +186,7 @@ export function useAuth() {
     login,
     loginWithGoogle,
     loginWithTelegram,
+    loginWithTelegramWidget,
     updateProfile,
     logout,
   };

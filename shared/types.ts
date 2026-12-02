@@ -146,6 +146,7 @@ export const SiteSettingsSchema = z.object({
   // Telegram Integration Config
   telegramToken: z.string().nullable().optional(),
   telegramGroupId: z.string().nullable().optional(),
+  telegramBotUsername: z.string().nullable().optional(),
   telegramEnabled: z.boolean(),
   
   // Resend Mail Integration Config
@@ -193,6 +194,7 @@ export const UpdateSiteSettingsSchema = z.object({
   // Telegram Integration Config
   telegramToken: z.string().nullable().optional(),
   telegramGroupId: z.string().nullable().optional(),
+  telegramBotUsername: z.string().nullable().optional(),
   telegramEnabled: z.boolean().optional(),
   
   // Resend Mail Integration Config

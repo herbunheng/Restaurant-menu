@@ -1,0 +1,1 @@
+ALTER TABLE `site_settings` ADD `telegram_bot_username` text;

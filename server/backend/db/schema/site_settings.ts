@@ -15,6 +15,7 @@ export const siteSettings = sqliteTable('site_settings', {
   // 2. Telegram Integration Config
   telegramToken: text('telegram_token'),
   telegramGroupId: text('telegram_group_id'),
+  telegramBotUsername: text('telegram_bot_username'),
   telegramEnabled: integer('telegram_enabled', { mode: 'boolean' }).notNull().default(false),
 
   // 3. Resend Mail Integration Config

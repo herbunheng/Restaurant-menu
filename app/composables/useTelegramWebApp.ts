@@ -76,9 +76,12 @@ function extractLaunchPayload(): { hasHint: boolean, initData: string, user: Tel
     try {
       const stored = sessionStorage.getItem('__telegram__initParams')
       if (stored) {
-        hasHint = true
         const parsed = JSON.parse(stored) as { tgWebAppData?: string }
         rawInitData = parsed.tgWebAppData ?? ''
+        // Only treat as Telegram hint if there is actual initData in storage
+        if (rawInitData) {
+          hasHint = true
+        }
       }
     } catch {
       // Ignore storage parse error
@@ -192,7 +195,10 @@ export function useTelegramWebApp() {
   async function verifyTelegramRole(force = false): Promise<TelegramVerifyResult | null> {
     if (!import.meta.client) return null
     if (!telegramInitData.value) {
-      roleVerifyReason.value = 'Missing Telegram initData (open Mini App via Bot Menu Button or Inline Button)'
+      // Only set error message when actually inside a Telegram context
+      if (isTelegram.value) {
+        roleVerifyReason.value = 'Missing Telegram initData (open Mini App via Bot Menu Button or Inline Button)'
+      }
       return null
     }
     if (isVerifyingRole.value) return null
@@ -273,9 +279,16 @@ export function useTelegramWebApp() {
     }
 
     const hasWebAppData = Boolean(tg && (tg.initData || tg.initDataUnsafe?.user))
-    const connected = hasWebAppData || launch.hasHint
+    // Only treat as "connected to Telegram" when there is real data to work with
+    const connected = hasWebAppData || (launch.hasHint && Boolean(launch.initData))
 
     isTelegram.value = connected
+
+    // If not connected, ensure no stale Telegram state bleeds into the browser UI
+    if (!connected) {
+      telegramInitData.value = ''
+      return false
+    }
 
     // Restore previous role immediately (0ms) from localStorage, then verify in background
     const effectiveUserId = tg?.initDataUnsafe?.user?.id ?? telegramUser.value?.id

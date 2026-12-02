@@ -41,6 +41,11 @@ export default defineNuxtConfig({
     defaultLocale: "en",
   },
 
+  // OG Image: disable takumi (wasm) renderer — not compatible with Cloudflare Pages build
+  ogImage: {
+    enabled: false,
+  },
+
   // Link Checker configuration to ignore admin routes
   linkChecker: {
     excludeLinks: ["/admin", "/admin/**"],

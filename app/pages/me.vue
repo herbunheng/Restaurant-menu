@@ -12,59 +12,110 @@ const {
   verifyTelegramRole,
 } = useTelegramWebApp()
 
-const { user, isLoggedIn, isLoading, loginWithTelegram, logout } = useAuth()
+const { user, isLoggedIn, isLoading, loginWithTelegram, loginWithTelegramWidget, logout } = useAuth()
+const { publicConfig, fetchPublicConfig } = usePublicConfig()
 const toast = useToast()
 
-// ── Telegram Login state (for web browser, not inside Mini App) ──────────────
 const isTelegramLoggingIn = ref(false)
 const telegramLoginError = ref('')
+// ref to the DOM element where Telegram widget script will inject the button
+const telegramWidgetRef = ref<HTMLDivElement | null>(null)
 
 const initials = computed(() => {
   const src = telegramDisplayName.value || user.value?.name || ''
   return src ? src.charAt(0).toUpperCase() : '?'
 })
 
-// When inside Telegram Mini App and user not yet authed → auto-login once
+// Extract bot username from token stored in public config (siteName fallback)
+// Bot username must be set via Admin → Settings → Telegram Bot Username field
+const botUsername = computed(() => publicConfig.value?.telegramBotUsername ?? '')
+
+// ── Auto-login when inside Telegram Mini App ─────────────────────────────────
 const hasAutoTriedLogin = ref(false)
 watch(
   [isTelegram, telegramInitData, isLoggedIn],
   async ([tg, initData, loggedIn]) => {
     if (tg && initData && !loggedIn && !hasAutoTriedLogin.value && !isTelegramLoggingIn.value) {
       hasAutoTriedLogin.value = true
-      await handleTelegramLogin()
+      await handleTelegramMiniAppLogin()
     }
   },
   { immediate: true },
 )
 
-async function handleTelegramLogin() {
+async function handleTelegramMiniAppLogin() {
   const initData = telegramInitData.value
-  if (!initData) {
-    telegramLoginError.value = 'Open this page inside the Telegram Bot to sign in.'
-    return
-  }
+  if (!initData) return
   isTelegramLoggingIn.value = true
   telegramLoginError.value = ''
   try {
     await loginWithTelegram(initData)
-    toast.add({
-      title: 'Signed in with Telegram ✓',
-      description: `Welcome, ${user.value?.name ?? ''}!`,
-      color: 'success',
-      icon: 'i-simple-icons-telegram',
-    })
+    toast.add({ title: 'Signed in with Telegram ✓', description: `Welcome, ${user.value?.name ?? ''}!`, color: 'success', icon: 'i-simple-icons-telegram' })
   } catch (err: any) {
     telegramLoginError.value = err?.message ?? 'Telegram sign-in failed.'
-    toast.add({
-      title: 'Telegram Sign-in Failed',
-      description: telegramLoginError.value,
-      color: 'error',
-      icon: 'i-heroicons-exclamation-triangle',
-    })
   } finally {
     isTelegramLoggingIn.value = false
   }
 }
+
+// ── Telegram Login Widget (web browser) ──────────────────────────────────────
+function mountTelegramWidget() {
+  if (!telegramWidgetRef.value) return
+  if (!botUsername.value) return
+  // Clear previous render
+  telegramWidgetRef.value.innerHTML = ''
+
+  // Expose global callback — Telegram widget calls this after user authorises
+  ;(window as any).TelegramLoginCallback = async (data: any) => {
+    isTelegramLoggingIn.value = true
+    telegramLoginError.value = ''
+    try {
+      await loginWithTelegramWidget(data)
+      toast.add({ title: 'Signed in with Telegram ✓', description: `Welcome, ${user.value?.name ?? ''}!`, color: 'success', icon: 'i-simple-icons-telegram' })
+    } catch (err: any) {
+      telegramLoginError.value = err?.message ?? 'Telegram sign-in failed.'
+      toast.add({ title: 'Telegram Sign-in Failed', description: telegramLoginError.value, color: 'error', icon: 'i-heroicons-exclamation-triangle' })
+    } finally {
+      isTelegramLoggingIn.value = false
+    }
+  }
+
+  // Inject the official Telegram Login Widget script
+  const script = document.createElement('script')
+  script.src = 'https://telegram.org/js/telegram-widget.js?22'
+  script.setAttribute('data-telegram-login', botUsername.value)
+  script.setAttribute('data-size', 'large')
+  script.setAttribute('data-radius', '12')
+  script.setAttribute('data-onauth', 'TelegramLoginCallback(user)')
+  script.setAttribute('data-request-access', 'write')
+  script.async = true
+  telegramWidgetRef.value.appendChild(script)
+}
+
+onMounted(async () => {
+  if (!isTelegram.value && !isLoggedIn.value) {
+    // fetchPublicConfig caches — force refresh if config not yet loaded
+    await fetchPublicConfig()
+    await nextTick()
+    mountTelegramWidget()
+  }
+})
+
+// Re-mount when botUsername resolves (async from publicConfig fetch)
+watch(botUsername, async (val) => {
+  if (val && !isTelegram.value && !isLoggedIn.value) {
+    await nextTick()
+    mountTelegramWidget()
+  }
+})
+
+// Re-mount when user logs out (isLoggedIn flips to false)
+watch(isLoggedIn, async (loggedIn) => {
+  if (!loggedIn && !isTelegram.value) {
+    await nextTick()
+    mountTelegramWidget()
+  }
+})
 
 async function handleLogout() {
   await logout()
@@ -78,8 +129,7 @@ async function handleLogout() {
          CASE 1: Inside Telegram Mini App
          ══════════════════════════════════════════════════════ -->
     <template v-if="isTelegram">
-
-      <!-- Loading: auto-login in progress -->
+      <!-- Loading spinner while auto-login runs -->
       <div
         v-if="isTelegramLoggingIn"
         class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-8 shadow-xs flex flex-col items-center gap-4 text-center"
@@ -87,74 +137,38 @@ async function handleLogout() {
         <div class="w-14 h-14 rounded-2xl bg-sky-50 dark:bg-sky-950/40 flex items-center justify-center">
           <UIcon name="i-simple-icons-telegram" class="w-7 h-7 text-sky-500 animate-pulse" />
         </div>
-        <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-          Signing in with Telegram…
-        </p>
+        <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">Signing in with Telegram…</p>
       </div>
 
-      <!-- Telegram profile card (after sign-in) -->
+      <!-- Profile card -->
       <div
         v-else
         class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xs space-y-5"
       >
-        <!-- Avatar + name row -->
         <div class="flex items-center gap-4">
-          <UAvatar
-            :src="telegramUser?.photo_url || undefined"
-            :alt="telegramDisplayName"
-            :text="initials"
-            size="xl"
-          />
+          <UAvatar :src="telegramUser?.photo_url || undefined" :alt="telegramDisplayName" :text="initials" size="xl" />
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
-              <h1 class="text-lg font-bold text-gray-900 dark:text-white truncate">
-                {{ telegramDisplayName }}
-              </h1>
-              <span
-                v-if="telegramUser?.is_premium"
-                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-              >
-                ⭐ Premium
-              </span>
+              <h1 class="text-lg font-bold text-gray-900 dark:text-white truncate">{{ telegramDisplayName }}</h1>
+              <span v-if="telegramUser?.is_premium" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">⭐ Premium</span>
             </div>
-            <p v-if="telegramUser?.username" class="text-sm text-gray-500 dark:text-gray-400">
-              @{{ telegramUser.username }}
-            </p>
-
-            <!-- Role badge -->
+            <p v-if="telegramUser?.username" class="text-sm text-gray-500 dark:text-gray-400">@{{ telegramUser.username }}</p>
             <div class="flex items-center gap-2 flex-wrap mt-2">
-              <span
-                v-if="isStaff && staffProfile"
-                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-              >
+              <span v-if="isStaff && staffProfile" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 Staff · {{ staffProfile.name }} ({{ staffProfile.role }})
               </span>
-              <span
-                v-else
-                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                Customer
+              <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-500" />Customer
               </span>
-
-              <!-- Auth badge -->
-              <span
-                v-if="isLoggedIn"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300"
-              >
-                <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />
-                Signed In
+              <span v-if="isLoggedIn" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
+                <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In
               </span>
             </div>
-
-            <p v-if="!isStaff && roleVerifyReason" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
-              {{ roleVerifyReason }}
-            </p>
+            <p v-if="!isStaff && roleVerifyReason" class="mt-2 text-xs text-amber-600 dark:text-amber-400">{{ roleVerifyReason }}</p>
           </div>
         </div>
 
-        <!-- Info rows -->
         <div class="divide-y divide-gray-100 dark:divide-gray-800 text-sm">
           <div class="py-3 flex items-center justify-between gap-3">
             <span class="text-gray-500 dark:text-gray-400">Telegram ID</span>
@@ -174,7 +188,6 @@ async function handleLogout() {
           </div>
         </div>
 
-        <!-- Error banner if login failed -->
         <div
           v-if="telegramLoginError"
           class="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
@@ -183,48 +196,18 @@ async function handleLogout() {
           {{ telegramLoginError }}
         </div>
 
-        <!-- Action buttons -->
         <div class="flex flex-col sm:flex-row gap-2">
-          <UButton to="/" color="primary" block size="md" icon="i-heroicons-squares-2x2">
-            Browse Menu
-          </UButton>
-          <UButton
-            v-if="!isLoggedIn"
-            color="neutral"
-            variant="soft"
-            block
-            size="md"
-            :loading="isTelegramLoggingIn"
-            icon="i-simple-icons-telegram"
-            @click="handleTelegramLogin"
-          >
+          <UButton to="/" color="primary" block size="md" icon="i-heroicons-squares-2x2">Browse Menu</UButton>
+          <UButton v-if="!isLoggedIn" color="neutral" variant="soft" block size="md" :loading="isTelegramLoggingIn" icon="i-simple-icons-telegram" @click="handleTelegramMiniAppLogin">
             Sign In with Telegram
           </UButton>
-          <UButton
-            v-else
-            color="neutral"
-            variant="outline"
-            block
-            size="md"
-            :loading="isVerifyingRole"
-            icon="i-heroicons-arrow-path"
-            @click="verifyTelegramRole(true)"
-          >
+          <UButton v-else color="neutral" variant="outline" block size="md" :loading="isVerifyingRole" icon="i-heroicons-arrow-path" @click="verifyTelegramRole(true)">
             Refresh Role
           </UButton>
         </div>
 
-        <!-- Sign out if logged in -->
         <div v-if="isLoggedIn" class="pt-1 border-t border-gray-100 dark:border-gray-800">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            block
-            icon="i-heroicons-arrow-right-on-rectangle"
-            class="text-gray-500 dark:text-gray-400"
-            @click="handleLogout"
-          >
+          <UButton color="neutral" variant="ghost" size="sm" block icon="i-heroicons-arrow-right-on-rectangle" class="text-gray-500 dark:text-gray-400" @click="handleLogout">
             Sign Out
           </UButton>
         </div>
@@ -232,59 +215,37 @@ async function handleLogout() {
     </template>
 
     <!-- ══════════════════════════════════════════════════════
-         CASE 2: Browser (not inside Telegram Mini App)
+         CASE 2: Web Browser
          ══════════════════════════════════════════════════════ -->
     <template v-else>
 
-      <!-- Already logged in via Telegram account -->
+      <!-- Already logged in -->
       <div
         v-if="isLoggedIn && user"
         class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xs space-y-5"
       >
         <div class="flex items-center gap-4">
-          <UAvatar
-            :src="user.avatarUrl ?? undefined"
-            :alt="user.name ?? ''"
-            :text="initials"
-            size="xl"
-          />
+          <UAvatar :src="user.avatarUrl ?? undefined" :alt="user.name ?? ''" :text="initials" size="xl" />
           <div class="min-w-0 flex-1 space-y-1">
-            <h1 class="text-lg font-bold text-gray-900 dark:text-white truncate">
-              {{ user.name ?? '' }}
-            </h1>
+            <h1 class="text-lg font-bold text-gray-900 dark:text-white truncate">{{ user.name ?? '' }}</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ user.email }}</p>
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
-              <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />
-              Signed In · {{ user.role }}
+              <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In · {{ user.role }}
             </span>
           </div>
         </div>
-
         <div class="flex flex-col sm:flex-row gap-2">
-          <UButton to="/" color="primary" block size="md" icon="i-heroicons-squares-2x2">
-            Browse Menu
-          </UButton>
-          <UButton to="/user/profile" color="neutral" variant="outline" block size="md" icon="i-heroicons-pencil-square">
-            Edit Profile
-          </UButton>
+          <UButton to="/" color="primary" block size="md" icon="i-heroicons-squares-2x2">Browse Menu</UButton>
+          <UButton to="/user/profile" color="neutral" variant="outline" block size="md" icon="i-heroicons-pencil-square">Edit Profile</UButton>
         </div>
-
         <div class="pt-1 border-t border-gray-100 dark:border-gray-800">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            block
-            icon="i-heroicons-arrow-right-on-rectangle"
-            class="text-gray-500 dark:text-gray-400"
-            @click="handleLogout"
-          >
+          <UButton color="neutral" variant="ghost" size="sm" block icon="i-heroicons-arrow-right-on-rectangle" class="text-gray-500 dark:text-gray-400" @click="handleLogout">
             Sign Out
           </UButton>
         </div>
       </div>
 
-      <!-- Not logged in → show Telegram Login + other options -->
+      <!-- Not logged in → Telegram Login Widget -->
       <div
         v-else
         class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden"
@@ -296,75 +257,53 @@ async function handleLogout() {
           </div>
           <div>
             <h1 class="text-xl font-bold text-gray-900 dark:text-white">Sign in with Telegram</h1>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Open this page inside our Telegram Bot to sign in instantly — no password needed.
-            </p>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Click the button below and authorise with your Telegram account.</p>
           </div>
         </div>
 
-        <!-- Steps -->
-        <div class="mx-6 mb-5 rounded-2xl bg-gray-50 dark:bg-gray-800/60 divide-y divide-gray-200 dark:divide-gray-700/60 text-sm">
-          <div class="flex items-start gap-3 px-4 py-3.5">
-            <span class="mt-0.5 w-6 h-6 rounded-full bg-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
-            <div>
-              <p class="font-semibold text-gray-800 dark:text-gray-200">Open our Telegram Bot</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Search our restaurant bot or tap the bot link.</p>
+        <!-- Telegram Login Widget mount point -->
+        <ClientOnly>
+          <div class="flex flex-col items-center gap-3 px-6 pb-2">
+
+            <!-- Loading spinner while signing in -->
+            <div v-if="isTelegramLoggingIn" class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+              <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin" />
+              Signing in…
+            </div>
+
+            <!-- Bot not configured notice — shown above the (always-rendered) widget div -->
+            <div
+              v-if="!botUsername"
+              class="w-full rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-4 py-3 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2"
+            >
+              <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>Telegram Bot username is not configured. Please set it in <strong>Admin → Settings → Telegram</strong>.</span>
+            </div>
+
+            <!-- Widget script injects the button inside here — always rendered so ref is accessible -->
+            <div ref="telegramWidgetRef" class="flex justify-center min-h-[52px]" />
+
+            <!-- Error banner -->
+            <div
+              v-if="telegramLoginError"
+              class="w-full rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
+            >
+              <UIcon name="i-heroicons-exclamation-circle" class="w-4 h-4 shrink-0 mt-0.5" />
+              {{ telegramLoginError }}
             </div>
           </div>
-          <div class="flex items-start gap-3 px-4 py-3.5">
-            <span class="mt-0.5 w-6 h-6 rounded-full bg-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
-            <div>
-              <p class="font-semibold text-gray-800 dark:text-gray-200">Tap the Menu button</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">The restaurant app opens inside Telegram.</p>
-            </div>
-          </div>
-          <div class="flex items-start gap-3 px-4 py-3.5">
-            <span class="mt-0.5 w-6 h-6 rounded-full bg-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">3</span>
-            <div>
-              <p class="font-semibold text-gray-800 dark:text-gray-200">Go to Me tab — signed in!</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Your Telegram account is linked automatically.</p>
-            </div>
-          </div>
+        </ClientOnly>
+
+        <div class="relative flex items-center justify-center py-3 px-6">
+          <div class="w-full border-t border-gray-200 dark:border-gray-700" />
+          <span class="absolute bg-white dark:bg-gray-900 px-3 text-[11px] text-gray-400 uppercase font-mono">or</span>
         </div>
 
-        <!-- Error -->
-        <div
-          v-if="telegramLoginError"
-          class="mx-6 mb-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
-        >
-          <UIcon name="i-heroicons-exclamation-circle" class="w-4 h-4 shrink-0 mt-0.5" />
-          {{ telegramLoginError }}
-        </div>
-
-        <!-- CTA buttons -->
-        <div class="px-6 pb-6 space-y-2">
-          <UButton
-            color="primary"
-            size="md"
-            block
-            :loading="isTelegramLoggingIn || isLoading"
-            icon="i-simple-icons-telegram"
-            @click="handleTelegramLogin"
-          >
-            Sign In with Telegram
-          </UButton>
-
-          <div class="relative flex items-center justify-center py-1">
-            <div class="w-full border-t border-gray-200 dark:border-gray-700" />
-            <span class="absolute bg-white dark:bg-gray-900 px-3 text-[11px] text-gray-400 uppercase font-mono">or</span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <UButton to="/" color="neutral" variant="outline" size="md" block icon="i-heroicons-squares-2x2">
-              Browse Menu
-            </UButton>
-            <UButton to="/auth/login" color="neutral" variant="outline" size="md" block icon="i-heroicons-lock-closed">
-              Admin Login
-            </UButton>
-          </div>
+        <div class="grid grid-cols-2 gap-2 px-6 pb-6">
+          <UButton to="/" color="neutral" variant="outline" size="md" block icon="i-heroicons-squares-2x2">Browse Menu</UButton>
+          <UButton to="/auth/login" color="neutral" variant="outline" size="md" block icon="i-heroicons-lock-closed">Admin Login</UButton>
         </div>
       </div>
-
     </template>
   </div>
 </template>

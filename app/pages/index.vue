@@ -422,6 +422,15 @@ function formatPrice(item: MenuItem): string {
                 ${{ modalUnitPrice.toFixed(2) }}
               </p>
             </div>
+            <!-- X Close button -->
+            <button
+              type="button"
+              class="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              aria-label="Close"
+              @click="isItemModalOpen = false"
+            >
+              <UIcon name="i-heroicons-x-mark" class="w-5 h-5" />
+            </button>
           </div>
 
           <!-- Variant options -->

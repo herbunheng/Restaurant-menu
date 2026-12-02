@@ -732,6 +732,7 @@ export async function getPublicConfigController(c: Context<AppEnv>) {
     allowRegistration: Boolean(settings.allowRegistration),
     maintenanceMode: Boolean(settings.maintenanceMode),
     maintenanceMessage: settings.maintenanceMessage || "",
+    telegramBotUsername: settings.telegramBotUsername || "",
   };
 
   const encryptedPayload = await encryptConfigPayload(publicConfig);
