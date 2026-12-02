@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import type { MenuItem, Category, ApiResponse } from '@restaurant-menu/shared';
+import type { MenuItem, ApiResponse } from '@restaurant-menu/shared';
 
-// Fetch menu items and categories — API wraps results in { success, data, timestamp }
+// Fetch menu items — API wraps results in { success, data, timestamp }
 const { data: menuData } = await useAsyncData<MenuItem[]>('home-menu', async () => {
   const res = await $fetch<ApiResponse<MenuItem[]>>('/api/menu');
   return res.data ?? [];
 });
-const { data: categoriesData } = await useAsyncData<Category[]>('home-categories', async () => {
-  const res = await $fetch<ApiResponse<Category[]>>('/api/categories');
-  return res.data ?? [];
-});
 
 const menuItems = computed(() => menuData.value ?? []);
-const categories = computed(() => categoriesData.value ?? []);
 
-// Shared shift state (synced with header)
+// Shared shift & category state (synced with header)
 const { activeShift, activeShift$ } = useShift();
+const { categories, selectedCategoryId } = usePublicCategories();
 
 // Map shift → category keywords
 function getItemsForShift(shiftId: string): MenuItem[] {
@@ -39,7 +35,14 @@ function getItemsForShift(shiftId: string): MenuItem[] {
   return menuItems.value.filter((item) => item.isAvailable);
 }
 
-const displayedItems = computed(() => getItemsForShift(activeShift.value));
+const displayedItems = computed(() => {
+  if (selectedCategoryId.value !== 'all') {
+    return menuItems.value.filter(
+      (item) => item.isAvailable && item.categoryId === selectedCategoryId.value,
+    );
+  }
+  return getItemsForShift(activeShift.value);
+});
 
 function formatPrice(item: MenuItem): string {
   if (item.hasVariants && item.variants?.length) {
@@ -52,33 +55,6 @@ function formatPrice(item: MenuItem): string {
 
 <template>
   <div class="min-h-screen pt-4">
-
-    <!-- ==================== SECTION BANNER ==================== -->
-    <div class="container mx-auto px-4 mb-5">
-      <div
-        class="flex items-center gap-4 px-5 py-4 rounded-2xl bg-gradient-to-r transition-all duration-300"
-        :class="activeShift$.bgBanner">
-        <div class="w-11 h-11 rounded-xl bg-white dark:bg-gray-900 shadow-xs flex items-center justify-center flex-shrink-0">
-          <UIcon :name="activeShift$.icon" class="w-6 h-6" :class="activeShift$.color" />
-        </div>
-        <div class="flex-1 min-w-0">
-          <h2 class="text-base font-black text-gray-900 dark:text-white leading-tight">{{ activeShift$.label }}</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">
-            {{ activeShift$.labelKh }}
-            <span v-if="displayedItems.length > 0" class="font-semibold text-gray-700 dark:text-gray-300">
-              · {{ displayedItems.length }} items
-            </span>
-          </p>
-        </div>
-        <!-- Time badge -->
-        <span
-          class="hidden sm:inline-flex text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap"
-          :style="{ background: activeShift$.accent + '1a', color: activeShift$.accent }">
-          {{ activeShift$.time }}
-        </span>
-      </div>
-    </div>
-
     <!-- ==================== MENU GRID ==================== -->
     <div class="container mx-auto px-4 pb-16">
 
