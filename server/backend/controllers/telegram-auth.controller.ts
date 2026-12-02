@@ -7,6 +7,7 @@ import { getDb } from '../db';
 import { users, siteSettings } from '../db/schema';
 import { encryptToken } from '../utils/crypto';
 import { logAudit } from '../services/audit';
+import { findActiveStaffByTelegramUser } from './telegram.controller';
 import type { AppEnv } from '../types';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -117,9 +118,15 @@ async function issueSession(
   const { telegramId, displayName, avatarUrl, username, action } = params;
   const syntheticEmail = `tg_${telegramId}@telegram.local`;
 
+  const staffProfile = await findActiveStaffByTelegramUser(c.env?.DB, {
+    id: telegramId,
+    first_name: displayName,
+    username: username || undefined,
+  });
+
   if (!c.env?.DB) {
-    const mockUser = { id: `tg_${telegramId}`, name: displayName, email: syntheticEmail, role: 'user' as const, avatarUrl, status: 'active' as const };
-    const rawToken = await sign({ id: mockUser.id, email: mockUser.email, role: mockUser.role, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 }, jwtSecret);
+    const mockUser = { id: `tg_${telegramId}`, name: displayName, email: syntheticEmail, role: 'user' as const, avatarUrl, status: 'active' as const, staffProfile };
+    const rawToken = await sign({ id: mockUser.id, email: mockUser.email, role: mockUser.role, tgUsername: username || undefined, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 }, jwtSecret);
     const token = await encryptToken(rawToken, jwtSecret);
     const isProd = c.env?.ENVIRONMENT === 'production' || process.env.NODE_ENV === 'production';
     setCookie(c, 'auth_token', token, { httpOnly: true, secure: isProd, sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
@@ -147,7 +154,7 @@ async function issueSession(
     return c.json(createErrorResponse('ACCOUNT_SUSPENDED', 'Your account has been suspended.'), 403);
   }
 
-  const rawToken = await sign({ id: user.id, email: user.email, role: user.role, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 }, jwtSecret);
+  const rawToken = await sign({ id: user.id, email: user.email, role: user.role, tgUsername: username || undefined, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 }, jwtSecret);
   const token = await encryptToken(rawToken, jwtSecret);
   const isProd = c.env?.ENVIRONMENT === 'production' || process.env.NODE_ENV === 'production';
   setCookie(c, 'auth_token', token, { httpOnly: true, secure: isProd, sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
@@ -155,7 +162,7 @@ async function issueSession(
   await logAudit(c.env.DB, c, { action, entity: 'auth', userId: user.id, userEmail: user.email, userRole: user.role, details: { telegramId, username: username || null } });
 
   const { passwordHash, ...userPayload } = user;
-  return c.json(createSuccessResponse({ token, user: userPayload }), 200);
+  return c.json(createSuccessResponse({ token, user: { ...userPayload, staffProfile } }), 200);
 }
 
 // ─── controllers ──────────────────────────────────────────────────────────────

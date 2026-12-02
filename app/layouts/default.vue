@@ -2,12 +2,14 @@
 const { categories, categoriesStatus, selectedCategoryId, setCategory } = usePublicCategories()
 const {
   isTelegram,
+  isMiniAppUI,
   telegramUser,
   telegramDisplayName,
   telegramTopInset,
   telegramBottomInset,
   isStaff
 } = useTelegramWebApp()
+const { user: authUser } = useAuth()
 const { cartCount } = useCart()
 const route = useRoute()
 
@@ -80,7 +82,7 @@ async function handleSelectCategory(categoryId: string) {
 <template>
   <div
     class="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100"
-    :class="{ 'overscroll-y-none': isTelegram }"
+    :class="{ 'overscroll-y-none': isMiniAppUI }"
   >
     <!-- ══════ HEADER ══════ -->
     <header
@@ -170,7 +172,7 @@ async function handleSelectCategory(categoryId: string) {
     <!-- Main Content -->
     <main
       class="flex-1"
-      :class="{ 'pb-20': isTelegram }"
+      :class="{ 'pb-20': isMiniAppUI }"
       :style="
         isTelegram && (route.path === '/me' || route.path === '/order') && telegramTopInset > 0
           ? { paddingTop: `${telegramTopInset}px` }
@@ -180,10 +182,10 @@ async function handleSelectCategory(categoryId: string) {
       <slot />
     </main>
 
-    <!-- Telegram Mini App Bottom Footer (shown when connected with Telegram) -->
+    <!-- Telegram Mini App Bottom Footer (shown when connected with Telegram or logged in via Telegram on Web) -->
     <ClientOnly>
       <footer
-        v-if="isTelegram"
+        v-if="isMiniAppUI"
         class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-950/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
         :style="telegramBottomInset > 0 ? { paddingBottom: `${telegramBottomInset}px` } : undefined"
       >
@@ -242,9 +244,9 @@ async function handleSelectCategory(categoryId: string) {
           >
             <div class="relative flex items-center justify-center">
               <UAvatar
-                v-if="telegramUser?.photo_url"
-                :src="telegramUser.photo_url"
-                :alt="telegramDisplayName"
+                v-if="telegramUser?.photo_url || authUser?.avatarUrl"
+                :src="(telegramUser?.photo_url || authUser?.avatarUrl) ?? undefined"
+                :alt="telegramDisplayName || authUser?.name || ''"
                 size="2xs"
                 class="ring-1"
                 :class="route.path === '/me' ? 'ring-primary-500' : 'ring-transparent'"

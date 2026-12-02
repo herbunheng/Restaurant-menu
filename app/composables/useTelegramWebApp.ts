@@ -125,8 +125,15 @@ export function useTelegramWebApp() {
 
   const colorMode = useColorMode()
   const { $api } = useApi()
+  const { user: authUser } = useAuth()
 
-  const isStaff = computed(() => telegramRole.value === 'staff' && Boolean(staffProfile.value))
+  const effectiveStaffProfile = computed<Staff | null>(() => staffProfile.value ?? authUser.value?.staffProfile ?? null)
+  const isStaff = computed(() =>
+    (telegramRole.value === 'staff' && Boolean(staffProfile.value)) || Boolean(authUser.value?.staffProfile)
+  )
+  const isMiniAppUI = computed(() =>
+    isTelegram.value || Boolean(authUser.value?.email?.endsWith('@telegram.local'))
+  )
 
   const telegramDisplayName = computed(() => {
     const u = telegramUser.value
@@ -341,6 +348,7 @@ export function useTelegramWebApp() {
 
   return {
     isTelegram,
+    isMiniAppUI,
     telegramUser,
     telegramInitData,
     telegramColorScheme,
@@ -348,7 +356,7 @@ export function useTelegramWebApp() {
     telegramBottomInset,
     telegramDisplayName,
     telegramRole,
-    staffProfile,
+    staffProfile: effectiveStaffProfile,
     isStaff,
     isRoleVerified,
     isVerifyingRole,

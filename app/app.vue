@@ -26,17 +26,15 @@ useSeoMeta({
 
 // const { autoInitPushNotifications } = useWebPush()
 const { isTelegram, isRoleVerified, initTelegramWebApp, verifyTelegramRole } = useTelegramWebApp()
+const { isLoggedIn, fetchMe } = useAuth()
 
 onMounted(() => {
   if (import.meta.client) {
     const connected = initTelegramWebApp()
     if (connected && !isRoleVerified.value) {
       verifyTelegramRole()
-    } else if (!connected) {
-      // Delay prompting the user for notification permission by 2 minutes (120,000 ms)
-      // setTimeout(() => {
-      //   autoInitPushNotifications()
-      // }, 2 * 60 * 1000)
+    } else if (!connected && !isLoggedIn.value) {
+      fetchMe().catch(() => {})
     }
   }
 })
@@ -47,8 +45,5 @@ onMounted(() => {
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-    <ClientOnly>
-      <GoogleOneTap v-if="!isTelegram" />
-    </ClientOnly>
   </UApp>
 </template>

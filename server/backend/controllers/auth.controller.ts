@@ -7,6 +7,7 @@ import { getDb } from "../db";
 import { users, superAdmins, siteSettings } from "../db/schema";
 import { hashPassword, verifyPassword, encryptConfigPayload, encryptToken } from "../utils/crypto";
 import { logAudit } from "../services/audit";
+import { findActiveStaffByTelegramUser } from "./telegram.controller";
 import type { AppEnv } from "../types";
 
 /**
@@ -481,10 +482,21 @@ export async function meController(c: Context<AppEnv>) {
   }
 
   const { passwordHash, ...userPayload } = user;
+  const tgMatch = /^tg_(\d+)@telegram\.local$/.exec(user.email);
+  const staffProfile = tgMatch
+    ? await findActiveStaffByTelegramUser(c.env?.DB, {
+        id: Number(tgMatch[1]),
+        first_name: user.name,
+        username: c.get("tgUsername"),
+      })
+    : null;
 
   return c.json(
     createSuccessResponse({
-      user: userPayload,
+      user: {
+        ...userPayload,
+        staffProfile,
+      },
     }),
     200,
   );

@@ -283,7 +283,28 @@ export const UpdateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
-export const AuthUserSchema = UserSchema.omit({ passwordHash: true });
+export const StaffGenderSchema = z.enum(['male', 'female', 'other']);
+export type StaffGender = z.infer<typeof StaffGenderSchema>;
+
+export const StaffStatusSchema = z.enum(['active', 'inactive']);
+export type StaffStatus = z.infer<typeof StaffStatusSchema>;
+
+export const StaffSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1, 'ឈ្មោះបុគ្គលិកត្រូវតែមាន'),
+  gender: StaffGenderSchema.default('male'),
+  role: z.string().min(1, 'តួនាទីត្រូវតែមាន').default('waiter'),
+  telegram: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  status: StaffStatusSchema.default('active'),
+  createdAt: z.union([z.string(), z.date()]).optional(),
+  updatedAt: z.union([z.string(), z.date()]).optional(),
+});
+export type Staff = z.infer<typeof StaffSchema>;
+
+export const AuthUserSchema = UserSchema.omit({ passwordHash: true }).extend({
+  staffProfile: StaffSchema.nullable().optional(),
+});
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
 export const AuthResponseSchema = z.object({
@@ -537,25 +558,6 @@ export interface DailyReport {
 // ==========================================
 // Staff Schema & Types (ការគ្រប់គ្រងបុគ្គលិក)
 // ==========================================
-export const StaffGenderSchema = z.enum(['male', 'female', 'other']);
-export type StaffGender = z.infer<typeof StaffGenderSchema>;
-
-export const StaffStatusSchema = z.enum(['active', 'inactive']);
-export type StaffStatus = z.infer<typeof StaffStatusSchema>;
-
-export const StaffSchema = z.object({
-  id: z.string(),
-  name: z.string().min(1, 'ឈ្មោះបុគ្គលិកត្រូវតែមាន'),
-  gender: StaffGenderSchema.default('male'),
-  role: z.string().min(1, 'តួនាទីត្រូវតែមាន').default('waiter'),
-  telegram: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  status: StaffStatusSchema.default('active'),
-  createdAt: z.union([z.string(), z.date()]).optional(),
-  updatedAt: z.union([z.string(), z.date()]).optional(),
-});
-export type Staff = z.infer<typeof StaffSchema>;
-
 export const CreateStaffInputSchema = z.object({
   name: z.string().min(1, 'សូមបញ្ចូលឈ្មោះបុគ្គលិក'),
   gender: StaffGenderSchema.default('male'),

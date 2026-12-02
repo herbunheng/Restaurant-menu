@@ -68,6 +68,7 @@ export const requireRole = (
   if (!c.env.DB) {
     if (payload?.role && allowedRoles.includes(payload.role as any)) {
       c.set('userId', userId);
+      if (payload?.tgUsername) c.set('tgUsername', String(payload.tgUsername));
       return await next();
     }
     return c.json(createErrorResponse('DB_MISSING', 'Database binding missing'), 500);
@@ -92,6 +93,7 @@ export const requireRole = (
   }
 
   c.set('userId', user.id);
+  if (payload?.tgUsername) c.set('tgUsername', String(payload.tgUsername));
   return await next();
 };
 

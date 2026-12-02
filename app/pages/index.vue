@@ -91,47 +91,106 @@ async function confirmStaffOrder() {
     || activeTables.value.find(o => o.tableNumber === chosenTable)?.id
     || undefined
 
-  const payload: TelegramStaffOrderInput = {
-    initData: telegramInitData.value,
-    existingOrderId: matchedExisting,
-    tableNumber: chosenTable,
-    items: cartItems.value.map(item => ({
-      menuItemId: item.menuItemId,
-      name: item.name,
-      variantLabel: item.variantLabel ?? '',
-      price: Number(item.price) || 0,
-      quantity: item.quantity,
-      subtotal: Number((item.price * item.quantity).toFixed(2)),
-      note: item.note ?? ''
-    })),
-    note: staffOrderNote.value.trim()
-  }
+  const orderItems = cartItems.value.map(item => ({
+    menuItemId: item.menuItemId,
+    name: item.name,
+    variantLabel: item.variantLabel ?? '',
+    price: Number(item.price) || 0,
+    quantity: item.quantity,
+    subtotal: Number((item.price * item.quantity).toFixed(2)),
+    note: item.note ?? ''
+  }))
 
   isConfirmingOrder.value = true
   try {
-    const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', {
-      method: 'POST',
-      body: payload
-    })
-    clearCart()
-    clearOrderTarget()
-    staffOrderNote.value = ''
-    isTableModalOpen.value = false
-    hapticNotify('success')
-    if (saved.telegramAlert && !saved.telegramAlert.sent) {
-      toast.add({
-        title: `Order #${saved.orderNumber} Confirmed (Telegram Not Sent)`,
-        description: saved.telegramAlert.error || 'Check Enable Telegram Alerts & Group ID in /admin/settings',
-        color: 'warning',
-        icon: 'i-heroicons-exclamation-triangle'
+    if (telegramInitData.value) {
+      const payload: TelegramStaffOrderInput = {
+        initData: telegramInitData.value,
+        existingOrderId: matchedExisting,
+        tableNumber: chosenTable,
+        items: orderItems,
+        note: staffOrderNote.value.trim()
+      }
+      const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', {
+        method: 'POST',
+        body: payload
       })
+      clearCart()
+      clearOrderTarget()
+      staffOrderNote.value = ''
+      isTableModalOpen.value = false
+      hapticNotify('success')
+      if (saved.telegramAlert && !saved.telegramAlert.sent) {
+        toast.add({
+          title: `Order #${saved.orderNumber} Confirmed (Telegram Not Sent)`,
+          description: saved.telegramAlert.error || 'Check Enable Telegram Alerts & Group ID in /admin/settings',
+          color: 'warning',
+          icon: 'i-heroicons-exclamation-triangle'
+        })
+      } else {
+        toast.add({
+          title: `Order #${saved.orderNumber} Confirmed`,
+          description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
+          color: 'success',
+          icon: 'i-heroicons-check-circle'
+        })
+      }
     } else {
-      toast.add({
-        title: `Order #${saved.orderNumber} Confirmed`,
-        description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
-        color: 'success',
-        icon: 'i-heroicons-check-circle'
-      })
+      const existingOrder = matchedExisting ? activeTables.value.find(o => o.id === matchedExisting) : undefined
+      const waiterName = staffProfile.value?.name ?? ''
+      if (existingOrder) {
+        const mergedItems = existingOrder.items.map(i => ({ ...i }))
+        for (const incoming of orderItems) {
+          const found = mergedItems.find(
+            m => m.menuItemId === incoming.menuItemId && (m.variantLabel ?? '') === incoming.variantLabel
+          )
+          if (found) {
+            found.quantity += incoming.quantity
+            found.subtotal = Number((found.price * found.quantity).toFixed(2))
+          } else {
+            mergedItems.push(incoming)
+          }
+        }
+        const saved = await $api<Order>(`/api/orders/${existingOrder.id}`, {
+          method: 'PUT',
+          body: {
+            items: mergedItems,
+            tableNumber: existingOrder.tableNumber,
+            waiterName,
+            note: staffOrderNote.value.trim() || existingOrder.note
+          }
+        })
+        toast.add({
+          title: `Order #${saved.orderNumber} Updated`,
+          description: `${saved.tableNumber} · Waiter: ${waiterName}`,
+          color: 'success',
+          icon: 'i-heroicons-check-circle'
+        })
+      } else {
+        const saved = await $api<Order>('/api/orders', {
+          method: 'POST',
+          body: {
+            tableNumber: chosenTable,
+            items: orderItems,
+            discount: 0,
+            paymentMethod: 'cash',
+            paymentStatus: 'pending',
+            cashierName: waiterName,
+            waiterName,
+            note: staffOrderNote.value.trim()
+          }
+        })
+        toast.add({
+          title: `Order #${saved.orderNumber} Confirmed`,
+          description: `${saved.tableNumber} · Waiter: ${waiterName}`,
+          color: 'success',
+          icon: 'i-heroicons-check-circle'
+        })
+      }
+      clearCart()
+      clearOrderTarget()
+      staffOrderNote.value = ''
+      isTableModalOpen.value = false
     }
     await navigateTo('/order')
   } catch (err: unknown) {

@@ -212,7 +212,7 @@ async function verifyTelegramInitData(
   }
 }
 
-async function findActiveStaffByTelegramUser(
+export async function findActiveStaffByTelegramUser(
   d1: AppEnv['Bindings']['DB'] | undefined,
   tgUser: TelegramWebAppUser | null,
   preloadedStaff?: Staff[],

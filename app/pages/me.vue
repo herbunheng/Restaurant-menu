@@ -229,9 +229,15 @@ async function handleLogout() {
           <div class="min-w-0 flex-1 space-y-1">
             <h1 class="text-lg font-bold text-gray-900 dark:text-white truncate">{{ user.name ?? '' }}</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ user.email }}</p>
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
-              <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In · {{ user.role }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span v-if="isStaff && staffProfile" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Staff · {{ staffProfile.name }} ({{ staffProfile.role }})
+              </span>
+              <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
+                <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In · {{ user.role }}
+              </span>
+            </div>
           </div>
         </div>
         <div class="flex flex-col sm:flex-row gap-2">
