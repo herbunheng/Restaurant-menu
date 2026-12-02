@@ -16,6 +16,18 @@ export default defineNuxtConfig({
     "@restaurant-menu/shared": fileURLToPath(new URL("./shared", import.meta.url)),
   },
 
+  app: {
+    head: {
+      script: [
+        {
+          src: "https://telegram.org/js/telegram-web-app.js",
+          tagPriority: "critical",
+        },
+      ],
+    },
+  },
+  
+
   // Site Configuration for SEO & Sitemap
   site: {
     url:
@@ -73,6 +85,12 @@ export default defineNuxtConfig({
 
   devServer: {
     port: 3001,
+  },
+
+  vite: {
+    server: {
+      allowedHosts: [".trycloudflare.com"],
+    },
   },
 
   css: ["~/assets/css/main.css"],

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 useHead({
   meta: [
-    { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+    {
+      name: 'viewport',
+      content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+    }
   ],
   link: [
     { rel: 'icon', href: '/favicon.ico' }
@@ -18,17 +21,21 @@ useSeoMeta({
   title,
   description,
   ogTitle: title,
-  ogDescription: description,
+  ogDescription: description
 })
 
 const { autoInitPushNotifications } = useWebPush()
+const { isTelegram, initTelegramWebApp } = useTelegramWebApp()
 
 onMounted(() => {
   if (import.meta.client) {
-    // Delay prompting the user for notification permission by 2 minutes (120,000 ms)
-    setTimeout(() => {
-      autoInitPushNotifications()
-    }, 2 * 60 * 1000)
+    const connected = initTelegramWebApp()
+    if (!connected) {
+      // Delay prompting the user for notification permission by 2 minutes (120,000 ms)
+      setTimeout(() => {
+        autoInitPushNotifications()
+      }, 2 * 60 * 1000)
+    }
   }
 })
 </script>
@@ -38,6 +45,8 @@ onMounted(() => {
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-    <GoogleOneTap />
+    <ClientOnly>
+      <GoogleOneTap v-if="!isTelegram" />
+    </ClientOnly>
   </UApp>
 </template>

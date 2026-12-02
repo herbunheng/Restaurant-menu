@@ -1,55 +1,124 @@
 <script setup lang="ts">
-import type { MenuItem, ApiResponse } from '@restaurant-menu/shared';
+import type { MenuItem, MenuItemVariant, ApiResponse } from '@restaurant-menu/shared'
 
 // Fetch menu items — API wraps results in { success, data, timestamp }
 const { data: menuData } = await useAsyncData<MenuItem[]>('home-menu', async () => {
-  const res = await $fetch<ApiResponse<MenuItem[]>>('/api/menu');
-  return res.data ?? [];
-});
+  const res = await $fetch<ApiResponse<MenuItem[]>>('/api/menu')
+  return res.data ?? []
+})
 
-const menuItems = computed(() => menuData.value ?? []);
+const menuItems = computed(() => menuData.value ?? [])
 
-// Shared shift & category state (synced with header)
-const { activeShift, activeShift$ } = useShift();
-const { categories, selectedCategoryId } = usePublicCategories();
+// Shared shift, category, cart, and Telegram helpers
+const { activeShift, activeShift$ } = useShift()
+const { categories, selectedCategoryId } = usePublicCategories()
+const { addToCart, getItemQuantityInCart } = useCart()
+const { hapticImpact } = useTelegramWebApp()
+const toast = useToast()
+
+// Quick-add / Variant selection modal state
+const selectedModalItem = ref<MenuItem | null>(null)
+const selectedVariant = ref<MenuItemVariant | null>(null)
+const modalQuantity = ref(1)
+const modalNote = ref('')
+const isItemModalOpen = computed({
+  get: () => Boolean(selectedModalItem.value),
+  set: (val: boolean) => {
+    if (!val) selectedModalItem.value = null
+  }
+})
+
+function openItemModal(item: MenuItem) {
+  if (!item.isAvailable) return
+  selectedModalItem.value = item
+  selectedVariant.value = item.hasVariants && item.variants?.length ? (item.variants[0] ?? null) : null
+  modalQuantity.value = 1
+  modalNote.value = ''
+}
+
+function handleQuickAdd(item: MenuItem) {
+  if (!item.isAvailable) return
+  if (item.hasVariants && item.variants?.length) {
+    openItemModal(item)
+    return
+  }
+  addToCart(item, { price: Number(item.price) || 0, quantity: 1 })
+  hapticImpact('light')
+  toast.add({
+    title: 'Added to Order',
+    description: item.name,
+    color: 'success',
+    icon: 'i-heroicons-shopping-bag'
+  })
+}
+
+function confirmModalAdd() {
+  const item = selectedModalItem.value
+  if (!item) return
+
+  const variantLabel = selectedVariant.value?.label ?? ''
+  const price = selectedVariant.value ? Number(selectedVariant.value.price) : Number(item.price) || 0
+
+  addToCart(item, {
+    variantLabel,
+    price,
+    quantity: modalQuantity.value,
+    note: modalNote.value
+  })
+  hapticImpact('light')
+  toast.add({
+    title: 'Added to Order',
+    description: variantLabel ? `${item.name} (${variantLabel}) ×${modalQuantity.value}` : `${item.name} ×${modalQuantity.value}`,
+    color: 'success',
+    icon: 'i-heroicons-shopping-bag'
+  })
+  selectedModalItem.value = null
+}
+
+const modalUnitPrice = computed(() => {
+  if (!selectedModalItem.value) return 0
+  return selectedVariant.value
+    ? Number(selectedVariant.value.price)
+    : Number(selectedModalItem.value.price) || 0
+})
 
 // Map shift → category keywords
 function getItemsForShift(shiftId: string): MenuItem[] {
   const keywords: Record<string, string[]> = {
     morning: ['breakfast', 'morning', 'ពេលព្រឹក', 'អាហារពេលព្រឹក'],
     moon: ['night', 'dinner', 'alcohol', 'beer', 'drink', 'wine', 'cocktail', 'food',
-      'ពេលយប់', 'អាហារ', 'ស្រា', 'គ្រឿងស្រវឹង'],
-  };
+      'ពេលយប់', 'អាហារ', 'ស្រា', 'គ្រឿងស្រវឹង']
+  }
 
-  const kw = keywords[shiftId] ?? [];
+  const kw = keywords[shiftId] ?? []
   const matchedCatIds = categories.value
-    .filter((cat) => kw.some((k) => cat.name.toLowerCase().includes(k.toLowerCase())))
-    .map((cat) => cat.id);
+    .filter(cat => kw.some(k => cat.name.toLowerCase().includes(k.toLowerCase())))
+    .map(cat => cat.id)
 
   if (matchedCatIds.length > 0) {
     return menuItems.value.filter(
-      (item) => item.isAvailable && item.categoryId != null && matchedCatIds.includes(item.categoryId),
-    );
+      item => item.isAvailable && item.categoryId != null && matchedCatIds.includes(item.categoryId)
+    )
   }
   // Fallback: all available items
-  return menuItems.value.filter((item) => item.isAvailable);
+  return menuItems.value.filter(item => item.isAvailable)
 }
 
 const displayedItems = computed(() => {
   if (selectedCategoryId.value !== 'all') {
     return menuItems.value.filter(
-      (item) => item.isAvailable && item.categoryId === selectedCategoryId.value,
-    );
+      item => item.isAvailable && item.categoryId === selectedCategoryId.value
+    )
   }
-  return getItemsForShift(activeShift.value);
-});
+  return getItemsForShift(activeShift.value)
+})
 
 function formatPrice(item: MenuItem): string {
   if (item.hasVariants && item.variants?.length) {
-    const min = Math.min(...item.variants.map((v) => v.price));
-    return `From $${min.toFixed(2)}`;
+    const min = Math.min(...item.variants.map(v => v.price))
+    return `From $${min.toFixed(2)}`
   }
-  return `$${Number(item.price).toFixed(2)}`;
+  return `$${Number(item.price).toFixed(2)}`
 }
 </script>
 
@@ -57,42 +126,71 @@ function formatPrice(item: MenuItem): string {
   <div class="min-h-screen pt-4">
     <!-- ==================== MENU GRID ==================== -->
     <div class="container mx-auto px-4 pb-16">
-
       <!-- Loading Skeleton -->
-      <div v-if="!menuData" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-        <div v-for="i in 10" :key="i" class="rounded-2xl bg-gray-100 dark:bg-gray-800 animate-pulse aspect-[3/4]" />
+      <div
+        v-if="!menuData"
+        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+      >
+        <div
+          v-for="i in 10"
+          :key="i"
+          class="rounded-2xl bg-gray-100 dark:bg-gray-800 animate-pulse aspect-[3/4]"
+        />
       </div>
 
       <!-- Items Grid -->
       <div
         v-else-if="displayedItems.length > 0"
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+      >
         <div
           v-for="item in displayedItems"
           :key="item.id"
-          class="group relative rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer flex flex-col">
-
+          class="group relative rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer flex flex-col"
+          @click="openItemModal(item)"
+        >
           <!-- Image area -->
-          <div class="relative w-full aspect-square bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-700 overflow-hidden">
+          <div
+            class="relative w-full aspect-square bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-700 overflow-hidden"
+          >
             <NuxtImg
               v-if="item.imageUrl"
               :src="item.imageUrl"
               :alt="item.name"
-              class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+              class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+            />
             <!-- No-image placeholder -->
-            <div v-else class="w-full h-full flex items-center justify-center">
-              <UIcon :name="activeShift$.icon" class="w-14 h-14 opacity-20" :class="activeShift$.color" />
+            <div
+              v-else
+              class="w-full h-full flex items-center justify-center"
+            >
+              <UIcon
+                :name="activeShift$.icon"
+                class="w-14 h-14 opacity-20"
+                :class="activeShift$.color"
+              />
             </div>
+            <!-- In-cart quantity badge -->
+            <ClientOnly>
+              <div
+                v-if="getItemQuantityInCart(item.id) > 0"
+                class="absolute top-2 left-2 bg-primary-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-xs"
+              >
+                ×{{ getItemQuantityInCart(item.id) }}
+              </div>
+            </ClientOnly>
             <!-- Sold Out overlay -->
             <div
               v-if="!item.isAvailable"
-              class="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-sm">
+              class="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-sm"
+            >
               <span class="text-white text-xs font-bold bg-red-500 px-2 py-1 rounded-full">Sold Out</span>
             </div>
             <!-- Variant count badge -->
             <div
               v-if="item.hasVariants && item.variants?.length"
-              class="absolute top-2 right-2 bg-black/55 backdrop-blur-sm text-white text-xs font-semibold px-2 py-0.5 rounded-full">
+              class="absolute top-2 right-2 bg-black/55 backdrop-blur-sm text-white text-xs font-semibold px-2 py-0.5 rounded-full"
+            >
               {{ item.variants.length }} sizes
             </div>
           </div>
@@ -103,33 +201,171 @@ function formatPrice(item: MenuItem): string {
               {{ item.name }}
             </p>
             <div class="flex items-center justify-between gap-1 mt-auto">
-              <span class="text-sm font-black" :style="{ color: activeShift$.accent }">
+              <span
+                class="text-sm font-black"
+                :style="{ color: activeShift$.accent }"
+              >
                 {{ formatPrice(item) }}
               </span>
               <button
                 type="button"
                 class="w-7 h-7 rounded-full flex items-center justify-center text-white transition-all hover:scale-110 active:scale-90 flex-shrink-0 cursor-pointer"
                 :style="{ background: activeShift$.accent }"
-                :aria-label="`Add ${item.name}`">
-                <UIcon name="i-heroicons-plus" class="w-4 h-4" />
+                :aria-label="`Add ${item.name}`"
+                @click.stop="handleQuickAdd(item)"
+              >
+                <UIcon
+                  name="i-heroicons-plus"
+                  class="w-4 h-4"
+                />
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
       <!-- Empty State -->
-      <div v-else class="text-center py-20">
+      <div
+        v-else
+        class="text-center py-20"
+      >
         <div class="inline-flex w-20 h-20 rounded-3xl bg-gray-100 dark:bg-gray-800 items-center justify-center mb-4">
-          <UIcon :name="activeShift$.icon" class="w-10 h-10 text-gray-300 dark:text-gray-600" />
+          <UIcon
+            :name="activeShift$.icon"
+            class="w-10 h-10 text-gray-300 dark:text-gray-600"
+          />
         </div>
-        <p class="text-lg font-bold text-gray-500 dark:text-gray-400">No items yet</p>
+        <p class="text-lg font-bold text-gray-500 dark:text-gray-400">
+          No items yet
+        </p>
         <p class="text-sm text-gray-400 dark:text-gray-500 mt-1">
           Items will appear here once added from the admin panel.
         </p>
       </div>
-
     </div>
+
+    <!-- Quick Add / Variant Selection Modal -->
+    <UModal v-model:open="isItemModalOpen">
+      <template #content>
+        <div
+          v-if="selectedModalItem"
+          class="p-5 space-y-4"
+        >
+          <div class="flex items-start gap-3">
+            <div class="w-16 h-16 rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0">
+              <NuxtImg
+                v-if="selectedModalItem.imageUrl"
+                :src="selectedModalItem.imageUrl"
+                :alt="selectedModalItem.name"
+                class="w-full h-full object-cover"
+              />
+              <div
+                v-else
+                class="w-full h-full flex items-center justify-center"
+              >
+                <UIcon
+                  :name="activeShift$.icon"
+                  class="w-7 h-7 opacity-30"
+                  :class="activeShift$.color"
+                />
+              </div>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-base font-bold text-gray-900 dark:text-white leading-snug">
+                {{ selectedModalItem.name }}
+              </h3>
+              <p
+                v-if="selectedModalItem.description"
+                class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2"
+              >
+                {{ selectedModalItem.description }}
+              </p>
+              <p
+                class="text-sm font-black mt-1"
+                :style="{ color: activeShift$.accent }"
+              >
+                ${{ modalUnitPrice.toFixed(2) }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Variant options -->
+          <div
+            v-if="selectedModalItem.hasVariants && selectedModalItem.variants?.length"
+            class="space-y-2"
+          >
+            <p class="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Select Option / Size
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                v-for="variant in selectedModalItem.variants"
+                :key="variant.label"
+                type="button"
+                class="px-3 py-2 rounded-xl border text-left text-xs transition-all cursor-pointer"
+                :class="
+                  selectedVariant?.label === variant.label
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 font-bold'
+                    : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/60'
+                "
+                @click="selectedVariant = variant"
+              >
+                <span class="block truncate">{{ variant.label }}</span>
+                <span class="text-[11px] opacity-80">${{ Number(variant.price).toFixed(2) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Note -->
+          <div class="space-y-1.5">
+            <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Note (សំណូមពរ)
+            </label>
+            <input
+              v-model="modalNote"
+              type="text"
+              placeholder="e.g. Less sugar, less ice..."
+              class="w-full px-3 py-2 text-sm rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            >
+          </div>
+
+          <!-- Quantity + Add Button -->
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white dark:hover:bg-gray-700 transition-colors cursor-pointer"
+                @click="modalQuantity = Math.max(1, modalQuantity - 1)"
+              >
+                <UIcon
+                  name="i-heroicons-minus"
+                  class="w-4 h-4"
+                />
+              </button>
+              <span class="w-6 text-center text-sm font-bold">{{ modalQuantity }}</span>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white dark:hover:bg-gray-700 transition-colors cursor-pointer"
+                @click="modalQuantity += 1"
+              >
+                <UIcon
+                  name="i-heroicons-plus"
+                  class="w-4 h-4"
+                />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold text-white shadow-xs transition-all active:scale-95 cursor-pointer"
+              :style="{ background: activeShift$.accent }"
+              @click="confirmModalAdd"
+            >
+              Add to Order · ${{ (modalUnitPrice * modalQuantity).toFixed(2) }}
+            </button>
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

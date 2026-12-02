@@ -1,5 +1,13 @@
 <script setup lang="ts">
 const { categories, categoriesStatus, selectedCategoryId, setCategory } = usePublicCategories()
+const {
+  isTelegram,
+  telegramUser,
+  telegramDisplayName,
+  telegramTopInset,
+  telegramBottomInset
+} = useTelegramWebApp()
+const { cartCount } = useCart()
 const route = useRoute()
 
 const scrollContainerRef = ref<HTMLElement | null>(null)
@@ -10,11 +18,11 @@ let resizeObserver: ResizeObserver | null = null
 function updateRowLayout() {
   const container = scrollContainerRef.value
   const measureEl = singleRowMeasureRef.value
-  if (!container || !measureEl || categories.value.length <= 1) {
+  if (!container || !measureEl || categories.value.length <= 1 || container.clientWidth === 0) {
     needsTwoRows.value = false
     return
   }
-  needsTwoRows.value = measureEl.scrollWidth > container.clientWidth
+  needsTwoRows.value = measureEl.offsetWidth > container.clientWidth
 }
 
 const categoryRows = computed(() => {
@@ -25,16 +33,22 @@ const categoryRows = computed(() => {
 })
 
 watch(
-  categories,
+  [categories, categoriesStatus, isTelegram, () => route.path],
   async () => {
     await nextTick()
     updateRowLayout()
+    if (import.meta.client) {
+      window.setTimeout(updateRowLayout, 100)
+    }
   },
-  { flush: 'post' }
+  { flush: 'post', immediate: true }
 )
 
 onMounted(() => {
   updateRowLayout()
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(() => updateRowLayout())
+  }
   if (scrollContainerRef.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => updateRowLayout())
     resizeObserver.observe(scrollContainerRef.value)
@@ -63,10 +77,15 @@ async function handleSelectCategory(categoryId: string) {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-background text-foreground">
+  <div
+    class="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+    :class="{ 'overscroll-y-none': isTelegram }"
+  >
     <!-- ══════ HEADER ══════ -->
     <header
-      class="sticky top-0 z-40 w-full bg-background/85 backdrop-blur-md border-b border-gray-200 dark:border-gray-800"
+      v-show="route.path !== '/me' && route.path !== '/order'"
+      class="sticky top-0 z-40 w-full bg-white/95 dark:bg-gray-950/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 pt-[env(safe-area-inset-top)]"
+      :style="isTelegram && telegramTopInset > 0 ? { paddingTop: `${telegramTopInset}px` } : undefined"
     >
       <div class="container mx-auto flex min-h-14 items-center px-4 py-2">
         <!-- Categories Navigation: [All] stretches full height alongside max 2 scrollable rows -->
@@ -133,12 +152,12 @@ async function handleSelectCategory(categoryId: string) {
           <div
             ref="singleRowMeasureRef"
             aria-hidden="true"
-            class="invisible pointer-events-none absolute top-0 left-0 h-0 overflow-hidden flex items-center gap-1.5 whitespace-nowrap"
+            class="invisible pointer-events-none absolute top-0 left-0 w-max h-0 overflow-hidden flex items-center gap-1.5 whitespace-nowrap"
           >
             <span
               v-for="cat in categories"
               :key="`measure-${cat.id}`"
-              class="px-3 py-1.5 text-xs font-semibold shrink-0"
+              class="inline-flex items-center px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               {{ cat.name }}
             </span>
@@ -148,15 +167,105 @@ async function handleSelectCategory(categoryId: string) {
     </header>
 
     <!-- Main Content -->
-    <main class="flex-1">
+    <main
+      class="flex-1"
+      :class="{ 'pb-20': isTelegram }"
+      :style="
+        isTelegram && (route.path === '/me' || route.path === '/order') && telegramTopInset > 0
+          ? { paddingTop: `${telegramTopInset}px` }
+          : undefined
+      "
+    >
       <slot />
     </main>
 
-    <!-- Footer -->
-    <footer class="border-t border-gray-200 dark:border-gray-800 py-5 bg-gray-50/50 dark:bg-gray-900/50">
-      <div class="container mx-auto px-4 text-center text-sm text-gray-500 dark:text-gray-400">
-        © {{ new Date().getFullYear() }} Happy Dontrei Coffee Restaurant. Open daily 7:00 AM – 11:00 PM
-      </div>
-    </footer>
+    <!-- Telegram Mini App Bottom Footer (shown when connected with Telegram) -->
+    <ClientOnly>
+      <footer
+        v-if="isTelegram"
+        class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-950/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
+        :style="telegramBottomInset > 0 ? { paddingBottom: `${telegramBottomInset}px` } : undefined"
+      >
+        <nav
+          aria-label="Telegram navigation"
+          class="container mx-auto grid grid-cols-3 h-14 px-4"
+        >
+          <NuxtLink
+            to="/"
+            class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors"
+            :class="
+              route.path === '/'
+                ? 'text-primary-600 dark:text-primary-400'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+            "
+          >
+            <UIcon
+              :name="route.path === '/' ? 'i-heroicons-home-solid' : 'i-heroicons-home'"
+              class="w-5 h-5"
+            />
+            <span>Home</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/order"
+            class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors"
+            :class="
+              route.path === '/order'
+                ? 'text-primary-600 dark:text-primary-400'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+            "
+          >
+            <div class="relative flex items-center justify-center">
+              <UIcon
+                :name="route.path === '/order' ? 'i-heroicons-shopping-bag-solid' : 'i-heroicons-shopping-bag'"
+                class="w-5 h-5"
+              />
+              <span
+                v-if="cartCount > 0"
+                class="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-xs"
+              >
+                {{ cartCount > 99 ? '99+' : cartCount }}
+              </span>
+            </div>
+            <span>Order</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/me"
+            class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors"
+            :class="
+              route.path === '/me'
+                ? 'text-primary-600 dark:text-primary-400'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+            "
+          >
+            <UAvatar
+              v-if="telegramUser?.photo_url"
+              :src="telegramUser.photo_url"
+              :alt="telegramDisplayName"
+              size="2xs"
+              class="ring-1"
+              :class="route.path === '/me' ? 'ring-primary-500' : 'ring-transparent'"
+            />
+            <UIcon
+              v-else
+              :name="route.path === '/me' ? 'i-heroicons-user-circle-solid' : 'i-heroicons-user-circle'"
+              class="w-5 h-5"
+            />
+            <span>Me</span>
+          </NuxtLink>
+        </nav>
+      </footer>
+
+      <!-- Standard Web Footer -->
+      <footer
+        v-else
+        class="border-t border-gray-200 dark:border-gray-800 py-5 bg-gray-50/50 dark:bg-gray-900/50"
+      >
+        <div class="container mx-auto px-4 text-center text-sm text-gray-500 dark:text-gray-400">
+          © {{ new Date().getFullYear() }} Happy Dontrei Coffee Restaurant. Open daily 7:00 AM – 11:00 PM
+        </div>
+      </footer>
+    </ClientOnly>
   </div>
 </template>

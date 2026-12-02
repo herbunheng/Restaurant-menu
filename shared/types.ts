@@ -600,6 +600,32 @@ export type CreatePaymentMethodInput = z.infer<typeof CreatePaymentMethodInputSc
 export const UpdatePaymentMethodInputSchema = CreatePaymentMethodInputSchema.partial();
 export type UpdatePaymentMethodInput = z.infer<typeof UpdatePaymentMethodInputSchema>;
 
+// ==========================================
+// Telegram Mini App (WebApp) Schema & Types
+// ==========================================
+export const TelegramWebAppUserSchema = z.object({
+  id: z.number(),
+  first_name: z.string(),
+  last_name: z.string().optional(),
+  username: z.string().optional(),
+  language_code: z.string().optional(),
+  is_premium: z.boolean().optional(),
+  photo_url: z.string().optional(),
+});
+export type TelegramWebAppUser = z.infer<typeof TelegramWebAppUserSchema>;
 
+// ==========================================
+// Public Cart Schema & Types
+// ==========================================
+export const CartItemSchema = z.object({
+  menuItemId: z.string(),
+  name: z.string(),
+  imageUrl: z.string().nullable().optional(),
+  variantLabel: z.string().default(''),
+  price: z.coerce.number().min(0),
+  quantity: z.coerce.number().int().min(1),
+  note: z.string().default(''),
+});
+export type CartItem = z.infer<typeof CartItemSchema>;
 
 
