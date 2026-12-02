@@ -7,10 +7,10 @@ import type { AppEnv } from '../types';
 
 // In-memory fallback if D1 database is not yet bound in local development
 const mockCategories: Category[] = [
-  { id: 'cat_main', name: 'Main Course (ម្ហូបកុម្ម៉ង់)', description: 'Authentic Khmer and Asian main dishes', sortOrder: 1, createdAt: new Date() },
-  { id: 'cat_soup', name: 'Soups & Curries (ស៊ុប & សម្ល)', description: 'Aromatic soups and traditional curries', sortOrder: 2, createdAt: new Date() },
-  { id: 'cat_drinks', name: 'Beverages (ភេសជ្ជៈ)', description: 'Fresh juices, smoothies, and Khmer coffees', sortOrder: 3, createdAt: new Date() },
-  { id: 'cat_desserts', name: 'Desserts (បង្អែម)', description: 'Traditional Khmer sweet desserts and fruits', sortOrder: 4, createdAt: new Date() },
+  { id: 'cat_main',     name: 'Main Course (ម្ហូបកុម្ម៉ង់)',     description: 'Signature authentic Khmer and Asian main dishes',               sortOrder: 1, createdAt: new Date() },
+  { id: 'cat_soup',     name: 'Soups & Curries (ស៊ុប & សម្ល)',     description: 'Traditional aromatic soups and coconut curries',                sortOrder: 2, createdAt: new Date() },
+  { id: 'cat_drinks',   name: 'Beverages (ភេសជ្ជៈ)',               description: 'Fresh juices, smoothies, beers, and authentic Khmer coffees',  sortOrder: 3, createdAt: new Date() },
+  { id: 'cat_desserts', name: 'Desserts (បង្អែម)',                 description: 'Traditional Khmer sweet desserts and tropical fruits',          sortOrder: 4, createdAt: new Date() },
 ];
 
 export async function listCategoriesController(c: Context<AppEnv>) {

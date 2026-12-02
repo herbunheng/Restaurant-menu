@@ -89,6 +89,27 @@ export function useAuth() {
   }
 
   /**
+   * Telegram WebApp Login / Auto-Register
+   * Sends initData to /api/auth/telegram, creates account if first time
+   */
+  async function loginWithTelegram(initData: string) {
+    isLoading.value = true;
+    try {
+      const response = await $api<{ token: string; user: AuthUser }>('/api/auth/telegram', {
+        method: 'POST',
+        body: { initData },
+      });
+      if (response.token) {
+        token.value = response.token;
+      }
+      user.value = response.user;
+      return response;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /**
    * Updates currently authenticated user profile
    */
   async function updateProfile(payload: {
@@ -135,6 +156,7 @@ export function useAuth() {
     fetchMe,
     login,
     loginWithGoogle,
+    loginWithTelegram,
     updateProfile,
     logout,
   };

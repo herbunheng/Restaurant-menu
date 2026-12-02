@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import { LoginSchema, RegisterSchema, UpdateProfileSchema, AuthResponseSchema, ApiResponseSchema, UserSchema } from '@restaurant-menu/shared';
 import { z } from 'zod';
 import { registerController, loginController, meController, updateProfileController, logoutController, googleLoginController, getPublicConfigController } from '../controllers/auth.controller';
+import { telegramAuthController } from '../controllers/telegram-auth.controller';
 import { sensitiveRateLimiter } from '../middleware/rate-limit';
 import { userAuth } from '../middleware/super-admin-auth';
 import type { AppEnv } from '../types';
@@ -12,6 +13,7 @@ export const authRouter = new OpenAPIHono<AppEnv>();
 authRouter.use('/login', sensitiveRateLimiter);
 authRouter.use('/register', sensitiveRateLimiter);
 authRouter.use('/google', sensitiveRateLimiter);
+authRouter.use('/telegram', sensitiveRateLimiter);
 
 // Protect /me route with authentication guard
 authRouter.use('/me', userAuth);
@@ -191,6 +193,9 @@ authRouter.openapi(updateProfileRoute, updateProfileController as any);
 authRouter.openapi(logoutRoute, logoutController as any);
 authRouter.openapi(googleRoute, googleLoginController as any);
 authRouter.openapi(publicConfigRoute, getPublicConfigController as any);
+
+// POST /api/auth/telegram - Telegram WebApp Login / Auto-Register
+authRouter.post('/telegram', telegramAuthController);
 
 
 
