@@ -3,7 +3,8 @@ import { formatRiel } from '@restaurant-menu/shared'
 import type {
   Order,
   TelegramRequestOrderInput,
-  TelegramStaffOrderInput
+  TelegramStaffOrderInput,
+  TelegramStaffOrderResult
 } from '@restaurant-menu/shared'
 
 const {
@@ -132,7 +133,7 @@ async function handleStaffSubmitOrder() {
 
   isSubmitting.value = true
   try {
-    const saved = await $api<Order>('/api/telegram/staff-order', {
+    const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', {
       method: 'POST',
       body: payload
     })
@@ -140,12 +141,21 @@ async function handleStaffSubmitOrder() {
     clearOrderTarget()
     orderNote.value = ''
     hapticNotify('success')
-    toast.add({
-      title: `POS Order #${saved.orderNumber} Saved`,
-      description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
-      color: 'success',
-      icon: 'i-heroicons-check-circle'
-    })
+    if (saved.telegramAlert && !saved.telegramAlert.sent) {
+      toast.add({
+        title: `POS Order #${saved.orderNumber} Saved (Telegram Not Sent)`,
+        description: saved.telegramAlert.error || 'Check Enable Telegram Alerts & Group ID in /admin/settings',
+        color: 'warning',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+    } else {
+      toast.add({
+        title: `POS Order #${saved.orderNumber} Saved`,
+        description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
+        color: 'success',
+        icon: 'i-heroicons-check-circle'
+      })
+    }
     await fetchActiveTables()
   } catch (err: unknown) {
     hapticNotify('error')

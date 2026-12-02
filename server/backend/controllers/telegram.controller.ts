@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import {
   createSuccessResponse,
   createErrorResponse,
+  formatRiel,
   TelegramVerifyInputSchema,
   TelegramWebAppUserSchema,
   TelegramStaffOrderInputSchema,
@@ -18,6 +19,63 @@ import { orders } from '../db/schema/orders';
 import { getAllStaffRecords } from './staff.controller';
 import { sendTelegramNotification } from '../services/notification';
 import type { AppEnv } from '../types';
+
+function escapeTelegramHtml(value?: string | null): string {
+  return (value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function formatOrderItemsForTelegram(items: OrderItem[]): string[] {
+  return items.map((item) => {
+    const variant = item.variantLabel ? ` (${escapeTelegramHtml(item.variantLabel)})` : '';
+    const itemNote = item.note ? ` — <i>${escapeTelegramHtml(item.note)}</i>` : '';
+    return `• ${escapeTelegramHtml(item.name)}${variant} <b>×${item.quantity}</b> ($${(item.price * item.quantity).toFixed(2)})${itemNote}`;
+  });
+}
+
+async function notifyTelegramGroupForStaffOrder(
+  d1: AppEnv['Bindings']['DB'],
+  params: {
+    order: Order
+    addedItems: OrderItem[]
+    staffMember: Staff
+    isAppend: boolean
+    orderNote?: string
+  },
+): Promise<{ sent: boolean; error?: string }> {
+  try {
+    const { order, addedItems, staffMember, isAppend, orderNote } = params;
+    const header = isAppend
+      ? `➕ <b>ថែមមុខម្ហូបចូលតុ (Order #${order.orderNumber})</b>`
+      : `🧾 <b>Order ថ្មីពី Staff (Order #${order.orderNumber})</b>`;
+
+    const lines = [
+      header,
+      `🪑 <b>តុ:</b> ${escapeTelegramHtml(order.tableNumber)}`,
+      `👤 <b>បុគ្គលិក:</b> ${escapeTelegramHtml(staffMember.name)} (${escapeTelegramHtml(staffMember.role)})`,
+      '',
+      ...formatOrderItemsForTelegram(addedItems),
+      '',
+      `💵 <b>សរុបតុ:</b> $${Number(order.totalAmount).toFixed(2)} (${formatRiel(order.totalAmount)} ៛)`,
+      orderNote ? `📝 <b>ចំណាំ:</b> ${escapeTelegramHtml(orderNote)}` : '',
+    ].filter(Boolean);
+
+    const res = await sendTelegramNotification(d1, lines.join('\n'));
+    if (!res.success) {
+      console.warn('[Telegram Staff Order Alert]', res.error);
+    }
+    return {
+      sent: res.success,
+      error: res.error,
+    };
+  } catch (err: any) {
+    const errorMsg = err?.message || 'Failed to send Telegram group alert';
+    console.warn('[Telegram Staff Order Alert]', errorMsg);
+    return { sent: false, error: errorMsg };
+  }
+}
 
 function normalizeTelegramHandle(value?: string | null): string {
   return (value ?? '')
@@ -319,7 +377,15 @@ export async function createStaffTelegramOrderController(c: Context<AppEnv>) {
         updatedAt,
       };
 
-      return c.json(createSuccessResponse(updatedOrder), 200);
+      const telegramAlert = await notifyTelegramGroupForStaffOrder(c.env.DB, {
+        order: updatedOrder,
+        addedItems: normalizedIncoming,
+        staffMember,
+        isAppend: true,
+        orderNote: note.trim(),
+      });
+
+      return c.json(createSuccessResponse({ ...updatedOrder, telegramAlert }), 200);
     }
 
     const latestOrder = await db.select().from(orders).orderBy(desc(orders.orderNumber)).get();
@@ -365,7 +431,15 @@ export async function createStaffTelegramOrderController(c: Context<AppEnv>) {
       updatedAt: now,
     });
 
-    return c.json(createSuccessResponse(newOrder), 201);
+    const telegramAlert = await notifyTelegramGroupForStaffOrder(c.env.DB, {
+      order: newOrder,
+      addedItems: normalizedIncoming,
+      staffMember,
+      isAppend: false,
+      orderNote: note.trim(),
+    });
+
+    return c.json(createSuccessResponse({ ...newOrder, telegramAlert }), 201);
   } catch (err: any) {
     return c.json(
       createErrorResponse('DB_ERROR', err.message || 'Failed to save staff order'),
@@ -410,21 +484,17 @@ export async function requestCustomerOrderController(c: Context<AppEnv>) {
   }
 
   const total = parsed.data.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const lines = parsed.data.items.map((item) => {
-    const variant = item.variantLabel ? ` (${item.variantLabel})` : '';
-    const itemNote = item.note ? ` — ${item.note}` : '';
-    return `• ${item.name}${variant} ×${item.quantity} ($${(item.price * item.quantity).toFixed(2)})${itemNote}`;
-  });
+  const lines = formatOrderItemsForTelegram(parsed.data.items);
 
   const message = [
     '🛎️ <b>Customer Cart Request</b>',
-    `👤 <b>Guest:</b> ${customerLabel}`,
-    parsed.data.tableNumber ? `🪑 <b>Table:</b> ${parsed.data.tableNumber}` : '',
+    `👤 <b>Guest:</b> ${escapeTelegramHtml(customerLabel)}`,
+    parsed.data.tableNumber ? `🪑 <b>Table:</b> ${escapeTelegramHtml(parsed.data.tableNumber)}` : '',
     '',
     ...lines,
     '',
-    `💵 <b>Estimated Total:</b> $${total.toFixed(2)}`,
-    parsed.data.note ? `📝 <b>Note:</b> ${parsed.data.note}` : '',
+    `💵 <b>Estimated Total:</b> $${total.toFixed(2)} (${formatRiel(total)} ៛)`,
+    parsed.data.note ? `📝 <b>Note:</b> ${escapeTelegramHtml(parsed.data.note)}` : '',
   ]
     .filter(Boolean)
     .join('\n');

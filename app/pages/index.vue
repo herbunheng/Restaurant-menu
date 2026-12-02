@@ -4,7 +4,8 @@ import type {
   MenuItemVariant,
   ApiResponse,
   Order,
-  TelegramStaffOrderInput
+  TelegramStaffOrderInput,
+  TelegramStaffOrderResult
 } from '@restaurant-menu/shared'
 
 // Fetch menu items — API wraps results in { success, data, timestamp }
@@ -108,7 +109,7 @@ async function confirmStaffOrder() {
 
   isConfirmingOrder.value = true
   try {
-    const saved = await $api<Order>('/api/telegram/staff-order', {
+    const saved = await $api<TelegramStaffOrderResult>('/api/telegram/staff-order', {
       method: 'POST',
       body: payload
     })
@@ -117,12 +118,21 @@ async function confirmStaffOrder() {
     staffOrderNote.value = ''
     isTableModalOpen.value = false
     hapticNotify('success')
-    toast.add({
-      title: `Order #${saved.orderNumber} Confirmed`,
-      description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
-      color: 'success',
-      icon: 'i-heroicons-check-circle'
-    })
+    if (saved.telegramAlert && !saved.telegramAlert.sent) {
+      toast.add({
+        title: `Order #${saved.orderNumber} Confirmed (Telegram Not Sent)`,
+        description: saved.telegramAlert.error || 'Check Enable Telegram Alerts & Group ID in /admin/settings',
+        color: 'warning',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+    } else {
+      toast.add({
+        title: `Order #${saved.orderNumber} Confirmed`,
+        description: `${saved.tableNumber} · Waiter: ${staffProfile.value?.name ?? ''}`,
+        color: 'success',
+        icon: 'i-heroicons-check-circle'
+      })
+    }
     await navigateTo('/order')
   } catch (err: unknown) {
     hapticNotify('error')

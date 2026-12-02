@@ -654,6 +654,15 @@ export const TelegramStaffOrderInputSchema = z.object({
 });
 export type TelegramStaffOrderInput = z.infer<typeof TelegramStaffOrderInputSchema>;
 
+export interface TelegramAlertStatus {
+  sent: boolean;
+  error?: string;
+}
+
+export type TelegramStaffOrderResult = Order & {
+  telegramAlert?: TelegramAlertStatus;
+};
+
 export const TelegramRequestOrderInputSchema = z.object({
   initData: z.string().optional().default(''),
   tableNumber: z.string().optional().default(''),

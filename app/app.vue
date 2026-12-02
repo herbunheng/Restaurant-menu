@@ -43,7 +43,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <UApp :toaster="{ position: 'top-right', max: 1 }">
+  <UApp :toaster="{ position: 'top-right', max: 3 }">
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
