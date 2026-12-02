@@ -15,6 +15,8 @@
     "db:migrate:prod": "wrangler d1 migrations apply DB --remote",
     "db:seed:local": "wrangler d1 execute DB --local --file=./drizzle/seed.sql",
     "db:seed:prod": "wrangler d1 execute DB --remote --file=./drizzle/seed.sql",
+    "db:backup:local": "node scripts/backup-local.mjs",
+    "db:restore:local": "node scripts/restore-local.mjs",
     "deploy": "nuxt build && wrangler pages deploy .output/public --project-name=restaurant-menu"
   },
   "dependencies": {

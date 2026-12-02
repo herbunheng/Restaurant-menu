@@ -12,6 +12,7 @@ dist/
 # Cloudflare / Wrangler / Backend outputs
 .wrangler/
 .dev.vars
+backups/
 
 # Local environment variables
 .env
