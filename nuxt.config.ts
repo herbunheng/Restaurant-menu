@@ -13,7 +13,9 @@ export default defineNuxtConfig({
   ],
 
   alias: {
-    "@restaurant-menu/shared": fileURLToPath(new URL("./shared", import.meta.url)),
+    "@restaurant-menu/shared": fileURLToPath(
+      new URL("./shared", import.meta.url),
+    ),
   },
 
   app: {
@@ -26,7 +28,6 @@ export default defineNuxtConfig({
       ],
     },
   },
-  
 
   // Site Configuration for SEO & Sitemap
   site: {
@@ -34,7 +35,7 @@ export default defineNuxtConfig({
       process.env.NUXT_PUBLIC_SITE_URL &&
       process.env.NUXT_PUBLIC_SITE_URL !== "http://localhost:3000"
         ? process.env.NUXT_PUBLIC_SITE_URL
-        : "https://restaurant-menu.pages.dev",
+        : "https://restaurant-menu-94r.pages.dev",
     name: pkg.appName || "Restaurant Menu",
     description:
       "A modern full-stack restaurant menu application powered by Nuxt 4, Vue 3, and Cloudflare.",
@@ -59,8 +60,12 @@ export default defineNuxtConfig({
     apiBypassKey: process.env.API_BYPASS_KEY || "",
     public: {
       apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL || "",
-      apiUploadImg: process.env.NUXT_API_UPLOAD_IMG || process.env.NUXT_PUBLIC_API_UPLOAD_IMG || "",
-      apiUploadKey: process.env.API_KEY || process.env.NUXT_API_UPLOAD_KEY || "",
+      apiUploadImg:
+        process.env.NUXT_API_UPLOAD_IMG ||
+        process.env.NUXT_PUBLIC_API_UPLOAD_IMG ||
+        "",
+      apiUploadKey:
+        process.env.API_KEY || process.env.NUXT_API_UPLOAD_KEY || "",
       siteUrl:
         process.env.NUXT_PUBLIC_SITE_URL &&
         process.env.NUXT_PUBLIC_SITE_URL !== "http://localhost:3000"
@@ -103,13 +108,12 @@ export default defineNuxtConfig({
   nitro: {
     preset: "cloudflare-pages",
     prerender: {
-      routes: ["/", "/explore", "/pricing", "/sitemap.xml", "/robots.txt"],
+      routes: ["/explore", "/pricing", "/sitemap.xml", "/robots.txt"],
       ignore: ["/admin"],
     },
   },
 
   routeRules: {
-    "/": { prerender: true },
     "/explore": { prerender: true },
     "/pricing": { prerender: true },
     "/sitemap.xml": { prerender: true },

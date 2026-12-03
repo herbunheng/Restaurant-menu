@@ -362,12 +362,30 @@ async function handleToggleAvailability(item: MenuItem) {
 }
 
 // Category Management State
+const editingCategoryId = ref<string | null>(null);
 const newCatName = ref('');
 const newCatDesc = ref('');
+const newCatSortOrder = ref<number>(0);
 const isSubmittingCat = ref(false);
+const isEditingCategory = computed(() => editingCategoryId.value !== null);
 
-async function handleCreateCategory() {
-  if (!newCatName.value.trim()) {
+function startEditCategory(cat: Category) {
+  editingCategoryId.value = cat.id;
+  newCatName.value = cat.name;
+  newCatDesc.value = cat.description ?? '';
+  newCatSortOrder.value = Number(cat.sortOrder) || 0;
+}
+
+function resetCategoryForm() {
+  editingCategoryId.value = null;
+  newCatName.value = '';
+  newCatDesc.value = '';
+  newCatSortOrder.value = 0;
+}
+
+async function handleSaveCategory() {
+  const trimmedName = newCatName.value.trim();
+  if (!trimmedName) {
     toast.add({
       title: 'សូមបញ្ចូលឈ្មោះប្រភេទ',
       description: 'Category name is required',
@@ -378,25 +396,41 @@ async function handleCreateCategory() {
 
   isSubmittingCat.value = true;
   try {
-    await $api('/api/categories', {
-      method: 'POST',
-      body: {
-        name: newCatName.value.trim(),
-        description: newCatDesc.value.trim(),
-      },
-    });
-    toast.add({
-      title: 'បានបង្កើតប្រភេទថ្មី',
-      description: `Category "${newCatName.value}" created`,
-      color: 'success',
-    });
-    newCatName.value = '';
-    newCatDesc.value = '';
+    const payload = {
+      name: trimmedName,
+      description: newCatDesc.value.trim(),
+      sortOrder: Number(newCatSortOrder.value) || 0,
+    };
+
+    if (editingCategoryId.value) {
+      await $api(`/api/categories/${editingCategoryId.value}`, {
+        method: 'PUT',
+        body: payload,
+      });
+      toast.add({
+        title: 'បានកែប្រែប្រភេទជោគជ័យ',
+        description: `Category "${trimmedName}" updated`,
+        color: 'success',
+      });
+    } else {
+      await $api('/api/categories', {
+        method: 'POST',
+        body: payload,
+      });
+      toast.add({
+        title: 'បានបង្កើតប្រភេទថ្មី',
+        description: `Category "${trimmedName}" created`,
+        color: 'success',
+      });
+    }
+
+    resetCategoryForm();
     await refreshCategories();
+    await refreshMenu();
   } catch (err: any) {
     toast.add({
-      title: 'មានបញ្ហាក្នុងការបង្កើតប្រភេទ',
-      description: err.message || 'Failed to create category',
+      title: editingCategoryId.value ? 'មានបញ្ហាក្នុងការកែប្រែប្រភេទ' : 'មានបញ្ហាក្នុងការបង្កើតប្រភេទ',
+      description: err.message || (editingCategoryId.value ? 'Failed to update category' : 'Failed to create category'),
       color: 'error',
     });
   } finally {
@@ -409,6 +443,9 @@ async function handleDeleteCategory(cat: Category) {
 
   try {
     await $api(`/api/categories/${cat.id}`, { method: 'DELETE' });
+    if (editingCategoryId.value === cat.id) {
+      resetCategoryForm();
+    }
     toast.add({
       title: 'បានលុបប្រភេទជោគជ័យ',
       description: `Category "${cat.name}" deleted`,
@@ -657,18 +694,29 @@ function formatRiel(usd: number): string {
 
     <!-- TAB 2: CATEGORIES MANAGEMENT -->
     <div v-else-if="activeTab === 'categories'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Create Category Form Card -->
+      <!-- Create / Edit Category Form Card -->
       <div
         class="p-6 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xs space-y-4">
-        <div>
-          <h2 class="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <UIcon name="i-heroicons-plus-circle" class="w-5 h-5 text-primary-500" />
-            <span>Add New Category</span>
-          </h2>
-          <p class="text-xs text-gray-500 mt-1">បង្កើតប្រភេទមុខម្ហូបថ្មី (e.g. ភេសជ្ជៈ, ស៊ុប, ម្ហូបចៀន)</p>
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <UIcon
+                :name="isEditingCategory ? 'i-heroicons-pencil-square' : 'i-heroicons-plus-circle'"
+                class="w-5 h-5 text-primary-500" />
+              <span>{{ isEditingCategory ? 'Edit Category (កែប្រែប្រភេទ)' : 'Add New Category' }}</span>
+            </h2>
+            <p class="text-xs text-gray-500 mt-1">
+              {{ isEditingCategory ? 'កែប្រែឈ្មោះ ការពិពណ៌នា ឬលំដាប់របស់ប្រភេទមុខម្ហូប' : 'បង្កើតប្រភេទមុខម្ហូបថ្មី (e.g. ភេសជ្ជៈ, ស៊ុប, ម្ហូបចៀន)' }}
+            </p>
+          </div>
+          <button v-if="isEditingCategory" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+            @click="resetCategoryForm">
+            Cancel
+          </button>
         </div>
 
-        <form @submit.prevent="handleCreateCategory" class="space-y-4">
+        <form @submit.prevent="handleSaveCategory" class="space-y-4">
           <div class="space-y-1.5">
             <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
               Category Name (ឈ្មោះប្រភេទ) *
@@ -686,11 +734,26 @@ function formatRiel(usd: number): string {
               class="w-full px-3.5 py-2 text-sm rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500"></textarea>
           </div>
 
-          <button type="submit" :disabled="isSubmittingCat"
-            class="w-full py-2.5 rounded-xl text-sm font-semibold bg-primary-600 hover:bg-primary-500 text-white shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer">
-            <UIcon v-if="isSubmittingCat" name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
-            <span>Create Category</span>
-          </button>
+          <div class="space-y-1.5">
+            <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Sort Order (លំដាប់បង្ហាញ)
+            </label>
+            <input v-model.number="newCatSortOrder" type="number" min="0" placeholder="0"
+              class="w-full px-3.5 py-2 text-sm rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button v-if="isEditingCategory" type="button" :disabled="isSubmittingCat"
+              class="flex-1 py-2.5 rounded-xl text-sm font-semibold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              @click="resetCategoryForm">
+              Cancel
+            </button>
+            <button type="submit" :disabled="isSubmittingCat"
+              class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary-600 hover:bg-primary-500 text-white shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer">
+              <UIcon v-if="isSubmittingCat" name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
+              <span>{{ isEditingCategory ? 'Update Category' : 'Create Category' }}</span>
+            </button>
+          </div>
         </form>
       </div>
 
@@ -706,17 +769,29 @@ function formatRiel(usd: number): string {
         </div>
 
         <div class="divide-y divide-gray-100 dark:divide-gray-800">
-          <div v-for="cat in categoriesList" :key="cat.id" class="py-3.5 flex items-center justify-between gap-4">
+          <div v-for="cat in categoriesList" :key="cat.id"
+            :class="[
+              'py-3.5 px-2 -mx-2 rounded-xl flex items-center justify-between gap-4 transition-colors',
+              editingCategoryId === cat.id ? 'bg-primary-50/60 dark:bg-primary-950/20' : ''
+            ]">
             <div>
-              <p class="font-bold text-sm text-gray-900 dark:text-white">{{ cat.name }}</p>
+              <div class="flex items-center gap-2">
+                <p class="font-bold text-sm text-gray-900 dark:text-white">{{ cat.name }}</p>
+                <span class="text-[11px] font-mono text-gray-400">#{{ cat.sortOrder }}</span>
+              </div>
               <p v-if="cat.description" class="text-xs text-gray-500 mt-0.5">{{ cat.description }}</p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
               <span
-                class="px-2.5 py-1 rounded-lg text-xs font-mono bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                class="px-2.5 py-1 rounded-lg text-xs font-mono bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 mr-1">
                 {{menuList.filter((m) => m.categoryId === cat.id).length}} dishes
               </span>
+              <button type="button"
+                class="p-2 rounded-xl text-gray-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-950/40 transition-colors cursor-pointer"
+                title="Edit Category" @click="startEditCategory(cat)">
+                <UIcon name="i-heroicons-pencil-square" class="w-4 h-4" />
+              </button>
               <button type="button"
                 class="p-2 rounded-xl text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                 title="Delete Category" @click="handleDeleteCategory(cat)">
