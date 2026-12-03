@@ -50,6 +50,8 @@ const { uploadFile, isUploading, progress, error } = useUpload();
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref<boolean>(false);
 const previewUrl = ref<string>(props.modelValue || '');
+const urlInput = ref<string>(props.modelValue || '');
+const imgLoadError = ref<boolean>(false);
 const copied = ref<boolean>(false);
 const isPreviewOpen = ref<boolean>(false);
 const uploadMeta = ref<CloudinaryUploadResponse | null>(null);
@@ -58,8 +60,13 @@ const uploadMeta = ref<CloudinaryUploadResponse | null>(null);
 watch(
   () => props.modelValue,
   (val) => {
-    if (val !== previewUrl.value) {
-      previewUrl.value = val || '';
+    const next = val || '';
+    if (next !== previewUrl.value) {
+      previewUrl.value = next;
+      imgLoadError.value = false;
+    }
+    if (next !== urlInput.value) {
+      urlInput.value = next;
     }
   }
 );
@@ -99,6 +106,8 @@ async function handleFile(file: File) {
 
     uploadMeta.value = res;
     previewUrl.value = res.url;
+    urlInput.value = res.url;
+    imgLoadError.value = false;
     emit('update:modelValue', res.url);
     emit('success', res);
   } catch (err: any) {
@@ -141,8 +150,19 @@ function onDrop(e: DragEvent) {
 
 function removeImage() {
   previewUrl.value = '';
+  urlInput.value = '';
+  imgLoadError.value = false;
   uploadMeta.value = null;
   emit('update:modelValue', '');
+}
+
+function onUrlInput(event: Event) {
+  const val = (event.target as HTMLInputElement).value.trim();
+  urlInput.value = val;
+  previewUrl.value = val;
+  imgLoadError.value = false;
+  uploadMeta.value = null;
+  emit('update:modelValue', val);
 }
 
 async function copyUrl() {
@@ -197,8 +217,14 @@ const aspectRatioClass = computed(() => {
 
         <!-- Image Preview State (When image is uploaded or selected) -->
         <div v-if="previewUrl" class="absolute inset-0 w-full h-full group">
-          <img :src="previewUrl" alt="Uploaded Preview"
-            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          <img v-if="!imgLoadError" :src="previewUrl" alt="Uploaded Preview"
+            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+            @error="imgLoadError = true" />
+          <div v-else
+            class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-neutral-500 dark:text-neutral-400 p-4 text-center">
+            <UIcon name="i-lucide-image-off" class="w-7 h-7 text-rose-400" />
+            <span class="text-xs">មិនអាចផ្ទុករូបភាពពីតំណភ្ជាប់នេះបានទេ</span>
+          </div>
 
           <!-- Dark Overlay on Hover -->
           <div
@@ -338,6 +364,21 @@ const aspectRatioClass = computed(() => {
             </p>
           </div>
         </div>
+      </div>
+
+      <!-- Direct Image URL Input -->
+      <div class="relative flex items-center">
+        <UIcon name="i-lucide-link"
+          class="w-4 h-4 text-neutral-400 absolute left-3 pointer-events-none" />
+        <input :value="urlInput" type="url" :disabled="disabled || isUploading"
+          placeholder="ឬបញ្ចូលតំណភ្ជាប់រូបភាព (https://...)"
+          class="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
+          @input="onUrlInput" />
+        <button v-if="urlInput && !disabled && !isUploading" type="button"
+          class="absolute right-2.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+          title="Clear URL" @click="removeImage">
+          <UIcon name="i-lucide-x" class="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <!-- Error alert -->
