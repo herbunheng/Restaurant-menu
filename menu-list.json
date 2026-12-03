@@ -1,6 +1,255 @@
 {
   "categories": [
     {
+      "id": "cat_a2af27fe",
+      "name": "ម៉ឺនុយអាហារពេលព្រឹក / BREAKFAST",
+      "items": [
+        {
+          "name": "បាយសាច់ជ្រូកអាំង",
+          "categoryId": "cat_a2af27fe",
+          "price": 1.25,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Pork with Rice | 5,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរអាម៉ុកត្រីដូនតា",
+          "categoryId": "cat_a2af27fe",
+          "price": 2.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Traditional Fish Amok with Rice | 8,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរឡុកឡាក់",
+          "categoryId": "cat_a2af27fe",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Beef Lok Lak with Rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "គុយទាវសាច់គោ",
+          "categoryId": "cat_a2af27fe",
+          "price": 1.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Beef Noodle Soup | 6,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្ប៉ាហ្គាទីសាច់គោ",
+          "categoryId": "cat_a2af27fe",
+          "price": 2.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Beef Spaghetti | 8,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយមាន់បំពង",
+          "categoryId": "cat_a2af27fe",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Chicken rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_44730943",
+      "name": "បន្ថែម | TOPPING",
+      "items": [
+        {
+          "name": "ពងមាន់",
+          "categoryId": "cat_44730943",
+          "price": 0.25,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Egg | 1,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អូម៉ីឡេត",
+          "categoryId": "cat_44730943",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Omelette | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរ",
+          "categoryId": "cat_44730943",
+          "price": 0.25,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Rice | 1,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_c6ecd0ca",
+      "name": "អាហារថ្ងៃត្រង់ / LUNCH",
+      "items": [
+        {
+          "name": "បាយអូម៉ីឡេត (ពងមាន់)",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 1.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Omelette Rice (Egg) | 6,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ឆាបន្លែសាច់គោ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Stir-Fried Beef with Vegetables | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "មីឆា",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 1.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Fried Noodles | 6,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្ងោរជ្រក់សាច់គោ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Sour Beef Soup | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយឆាសាច់គោម្រះព្រៅ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 1.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Fried Rice | 6,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរអាម៉ុកត្រី",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Fish Amok with Rice | 8,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយឡុកឡាក់សាច់គោ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Beef Lok Lak with Rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសាសាច់គោឆាម្រះព្រៅ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Stir-Fried Beef with Holy Basil & Rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសាសាច់ជ្រូកឆាម្រះព្រៅ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Stir-Fried Pork with Holy Basil & Rice | 8,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរត្រីធូញចៀន",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Fried Fish with Steamed Rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរត្រីការអានចៀន",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Fried Fish with Steamed Rice | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បាយសរឆាខ្ញីសាច់គោ",
+          "categoryId": "cat_c6ecd0ca",
+          "price": 2.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Stir-fried rice with ginger and beef | 8,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
       "id": "cat_bc3c8c10",
       "name": "បុកល្ហុង",
       "items": [
@@ -22,6 +271,28 @@
           "currency": "USD",
           "imageUrl": null,
           "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "Happy បុកល្ហុង",
+          "categoryId": "cat_bc3c8c10",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Happy Bok Lhong (Green Papaya Salad) | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "Happy ពោតលីង",
+          "categoryId": "cat_bc3c8c10",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Happy Roasted Corn Salad | 12,000៛",
           "isAvailable": true,
           "hasVariants": false,
           "variants": []
@@ -64,6 +335,94 @@
           "isAvailable": true,
           "hasVariants": false,
           "variants": []
+        },
+        {
+          "name": "ភ្លាត្រីឆ្តោ",
+          "categoryId": "cat_11c96b93",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Spicy Snakehead Fish Salad (Phlea) | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ភ្លាសាច់គោ",
+          "categoryId": "cat_11c96b93",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Spicy Beef Salad (Phlea) | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ភ្លាពោះតាន់ឆៅ",
+          "categoryId": "cat_11c96b93",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Raw Beef Tripe Salad (Phlea) | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ហែប៊ីក្រូចឆ្មារ",
+          "categoryId": "cat_11c96b93",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Lime-Marinated Dried Shrimp Salad | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
         }
       ]
     },
@@ -81,6 +440,116 @@
           "isAvailable": true,
           "hasVariants": false,
           "variants": []
+        },
+        {
+          "name": "ក្បាលជ្រូកអាំង ជាមួយម៉ាំឆៅ",
+          "categoryId": "cat_58761418",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Pork Head with Fermented Fish Dip | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "កង្កែបអាំង អំបិលម្ទេស",
+          "categoryId": "cat_58761418",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Frog with Salt & Pepper Dip | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ក្រួចអាំង អំបិលម្ទេស",
+          "categoryId": "cat_58761418",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Quail with Salt & Pepper Dip | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ត្រីសាបាក់អាំង អំបិលម្ទេស",
+          "categoryId": "cat_58761418",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Tilapia with Salt & Pepper Dip | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "សាច់គោអាំង",
+          "categoryId": "cat_58761418",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Grilled Beef | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
         }
       ]
     },
@@ -120,6 +589,105 @@
           "isAvailable": true,
           "hasVariants": false,
           "variants": []
+        },
+        {
+          "name": "អន្ទង់អប់ពងទាកូន",
+          "categoryId": "cat_365bd7e6",
+          "price": 5.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Braised Eel with Balut (Duck Embryo Egg) | 20,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អន្ទង់ឆាក្តៅ",
+          "categoryId": "cat_365bd7e6",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Spicy Stir-Fried Eel | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "កង្កែបឆាក្តៅ",
+          "categoryId": "cat_365bd7e6",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Spicy Stir-Fried Frog | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "កង្កែបឆាគ្រឿង",
+          "categoryId": "cat_365bd7e6",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Stir-Fried Frog with Khmer Spices | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
+        },
+        {
+          "name": "ឡាបសាច់ជ្រូក",
+          "categoryId": "cat_365bd7e6",
+          "price": 3.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Spicy Minced Pork Salad (Larb) | 12,000៛ / 20,000៛",
+          "isAvailable": true,
+          "hasVariants": true,
+          "variants": [
+            {
+              "name": "តូច / Small",
+              "price": 3.0,
+              "currency": "USD"
+            },
+            {
+              "name": "ធំ / Large",
+              "price": 5.0,
+              "currency": "USD"
+            }
+          ]
         }
       ]
     },
@@ -217,6 +785,210 @@
           "currency": "USD",
           "imageUrl": null,
           "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_8b927b66",
+      "name": "ភេសជ្ជៈនិងអាល់កុល",
+      "items": [
+        {
+          "name": "អង្គរដប ធំ",
+          "categoryId": "cat_8b927b66",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Large Bottle | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរដប តូច",
+          "categoryId": "cat_8b927b66",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Small Bottle",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរកំប៉ុង",
+          "categoryId": "cat_8b927b66",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Can",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរស្តាយដបតូច",
+          "categoryId": "cat_8b927b66",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Sky Small Bottle",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរស្តាយកំប៉ុង",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Sky Can | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរដប ធំទឹកខ្មៅ",
+          "categoryId": "cat_8b927b66",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Dark Large Bottle | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរដបតូចទឹកខ្មៅ",
+          "categoryId": "cat_8b927b66",
+          "price": 1.25,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Dark Small Bottle | 5,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្ទីងកំប៉ុង",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Sting Can | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ប៉ិបស៊ីកំប៉ុង",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Pepsi Can | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "សេវិនអាប់កំប៉ុង",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "7Up Can | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរព្យូរដប ធំ",
+          "categoryId": "cat_8b927b66",
+          "price": 0.625,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Pure Large Bottle | 2,500៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "អង្គរព្យូរដបតូច",
+          "categoryId": "cat_8b927b66",
+          "price": 0.25,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Pure Small Bottle | 1,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាបៀរអង្គរដប",
+          "categoryId": "cat_8b927b66",
+          "price": 2.5,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Angkor Beer (Bottle) | 10,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាបៀរកម្ពុជា",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Cambodia Beer (Can) | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាហនុមានខ្មៅ",
+          "categoryId": "cat_8b927b66",
+          "price": 1.0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Hanuman Black (Can) | 4,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាហ្គែនស៍បឺគ",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Ganzberg (Can) | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាហ្គែនស៍បឺគ",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Hanuman Blue (Can) | 3,000៛",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស្រាហនុមានស",
+          "categoryId": "cat_8b927b66",
+          "price": 0.75,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "Hanuman Sorn (White) (Can) | 3,000៛",
           "isAvailable": true,
           "hasVariants": false,
           "variants": []
