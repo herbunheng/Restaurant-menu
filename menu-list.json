@@ -1,0 +1,227 @@
+{
+  "categories": [
+    {
+      "id": "cat_bc3c8c10",
+      "name": "បុកល្ហុង",
+      "items": [
+        {
+          "name": "បុកស្វាយត្រីឆ្អើរ",
+          "categoryId": "cat_bc3c8c10",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បុកសណ្តែកសាច់គោ",
+          "categoryId": "cat_bc3c8c10",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_11c96b93",
+      "name": "ប្រភេទភ្លា",
+      "items": [
+        {
+          "name": "ញុាំស្វាយត្រីឆ្អើរ",
+          "categoryId": "cat_11c96b93",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បង្គារទឹកភ្នែក",
+          "categoryId": "cat_11c96b93",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ខាត់ណាទឹកភ្នែក",
+          "categoryId": "cat_11c96b93",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_58761418",
+      "name": "ប្រភេទអាំង",
+      "items": [
+        {
+          "name": "ព្រុយត្រីសាមុនអាំងអំបិលម្ទេស",
+          "categoryId": "cat_58761418",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_365bd7e6",
+      "name": "ប្រភេទឆា",
+      "items": [
+        {
+          "name": "បង្គារឆាក្តៅ",
+          "categoryId": "cat_365bd7e6",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ងាវឆាអំពិលទុំ",
+          "categoryId": "cat_365bd7e6",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "មាន់លីងចេកខ្ចី",
+          "categoryId": "cat_365bd7e6",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_f5bf04df",
+      "name": "គ្រឿងសមុទ្រ",
+      "items": [
+        {
+          "name": "ព្រុយសាមុនត្រីបំពង",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បង្គារបំពងខ្ទឹមស",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បង្គារអប់អំបិលម្ទេស",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "បង្គារស្រុះ",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ងាវស្រុះអំបិលម្រេច",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ងាវអប់អំបិលម្ទេស",
+          "categoryId": "cat_f5bf04df",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "id": "cat_db675161",
+      "name": "ប្រភេទស៊ុប",
+      "items": [
+        {
+          "name": "ស៊ុបគោពងទាកូន",
+          "categoryId": "cat_db675161",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        },
+        {
+          "name": "ស៊ុបអន្ទង់ពងទារកូន",
+          "categoryId": "cat_db675161",
+          "price": 0,
+          "currency": "USD",
+          "imageUrl": null,
+          "description": "",
+          "isAvailable": true,
+          "hasVariants": false,
+          "variants": []
+        }
+      ]
+    }
+  ]
+}
