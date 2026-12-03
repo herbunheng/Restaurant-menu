@@ -21,12 +21,15 @@ interface TelegramWebAppInstance {
   platform?: string
   isFullscreen?: boolean
   isVerticalSwipesEnabled?: boolean
+  isClosingConfirmationEnabled?: boolean
   safeAreaInset?: TelegramInsets
   contentSafeAreaInset?: TelegramInsets
   ready?: () => void
   expand?: () => void
   requestFullscreen?: () => void
   disableVerticalSwipes?: () => void
+  enableClosingConfirmation?: () => void
+  disableClosingConfirmation?: () => void
   HapticFeedback?: {
     impactOccurred?: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void
     notificationOccurred?: (type: 'error' | 'success' | 'warning') => void
@@ -263,6 +266,12 @@ export function useTelegramWebApp() {
       tg.requestFullscreen?.()
     } catch {
       // Older Telegram clients (<8.0) or desktop platforms fallback to expand()
+    }
+
+    try {
+      tg.enableClosingConfirmation?.()
+    } catch {
+      // Older Telegram clients (<6.2) do not support enableClosingConfirmation
     }
 
     syncFromWebApp(tg)
