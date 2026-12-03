@@ -6,6 +6,7 @@ import {
   splitPayOrderController,
   getActiveOrdersController,
   getDailyReportController,
+  transferTableController,
 } from '../controllers/orders.controller';
 import type { AppEnv } from '../types';
 
@@ -28,3 +29,6 @@ ordersRouter.put('/:id', updateOrderController);
 
 // POST /api/orders/:id/split-pay - Pay specific selected items from a table
 ordersRouter.post('/:id/split-pay', splitPayOrderController);
+
+// POST /api/orders/:id/transfer - Move order to empty table or merge with occupied table
+ordersRouter.post('/:id/transfer', transferTableController);

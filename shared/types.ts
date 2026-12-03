@@ -478,6 +478,20 @@ export const SplitPayInputSchema = z.object({
 
 export type SplitPayInput = z.infer<typeof SplitPayInputSchema>;
 
+export const TransferTableInputSchema = z.object({
+  targetTableNumber: z.string().trim().min(1, 'សូមជ្រើសរើស ឬបញ្ចូលលេខតុគោលដៅ'),
+  targetOrderId: z.string().optional(),
+});
+
+export type TransferTableInput = z.infer<typeof TransferTableInputSchema>;
+
+export interface TransferTableResult {
+  mode: 'moved' | 'merged';
+  order: Order;
+  sourceOrderId: string;
+  targetTableNumber: string;
+}
+
 export interface TopSellingItem {
   name: string;
   variantLabel?: string;

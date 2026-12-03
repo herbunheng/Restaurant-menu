@@ -5,8 +5,10 @@ import {
   CreateOrderInputSchema,
   UpdateOrderInputSchema,
   SplitPayInputSchema,
+  TransferTableInputSchema,
   type Order,
   type OrderItem,
+  type TransferTableResult,
   type DailyReport,
   type TopSellingItem,
   type CategorySalesSummary,
@@ -927,4 +929,231 @@ export async function getDailyReportController(c: Context<AppEnv>) {
   };
 
   return c.json(createSuccessResponse(report), 200);
+}
+
+function mergeTransferredItems(baseItems: OrderItem[], incomingItems: OrderItem[]): OrderItem[] {
+  const merged = baseItems.map((it) => ({ ...it }));
+  for (const next of incomingItems) {
+    const variantLabel = next.variantLabel ?? '';
+    const note = next.note ?? '';
+    const found = merged.find(
+      (cur) =>
+        cur.menuItemId === next.menuItemId &&
+        (cur.variantLabel ?? '') === variantLabel &&
+        (cur.note ?? '') === note,
+    );
+    if (found) {
+      found.quantity += next.quantity;
+      found.subtotal = Number((found.price * found.quantity).toFixed(2));
+    } else {
+      merged.push({
+        ...next,
+        variantLabel,
+        note,
+        subtotal: Number((next.price * next.quantity).toFixed(2)),
+      });
+    }
+  }
+  return merged;
+}
+
+function buildTransferNote(
+  mode: "moved" | "merged",
+  sourceOrder: Order,
+  targetNote?: string | null,
+): string {
+  const sourceSummary = `${mode === "merged" ? "រួមពី" : "ដូរពី"} ${sourceOrder.tableNumber} ($${Number(sourceOrder.totalAmount).toFixed(2)})`;
+  return [targetNote, sourceOrder.note, sourceSummary].filter(Boolean).join(" | ");
+}
+
+/**
+ * POST /api/orders/:id/transfer
+ * Move an active order to an empty table, or merge it into an occupied target table.
+ */
+export async function transferTableController(c: Context<AppEnv>) {
+  const id = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = TransferTableInputSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return c.json(
+      createErrorResponse(
+        "VALIDATION_ERROR",
+        parsed.error.issues[0]?.message || "Invalid transfer table payload",
+      ),
+      400,
+    );
+  }
+
+  const { targetTableNumber, targetOrderId } = parsed.data;
+  const isActiveStatus = (status: string) => status === "pending" || status === "billed";
+
+  if (!c.env?.DB) {
+    const sourceIdx = mockOrders.findIndex((o) => o.id === id);
+    if (sourceIdx === -1) {
+      return c.json(createErrorResponse("NOT_FOUND", "Order not found"), 404);
+    }
+    const sourceOrder = mockOrders[sourceIdx]!;
+    if (!isActiveStatus(sourceOrder.paymentStatus)) {
+      return c.json(createErrorResponse("BAD_REQUEST", "Only active orders can be transferred"), 400);
+    }
+    if (sourceOrder.tableNumber === targetTableNumber) {
+      return c.json(createErrorResponse("BAD_REQUEST", "Source and target tables are the same"), 400);
+    }
+
+    const targetIdx = mockOrders.findIndex(
+      (o) =>
+        o.id !== sourceOrder.id &&
+        isActiveStatus(o.paymentStatus) &&
+        (targetOrderId ? o.id === targetOrderId : o.tableNumber === targetTableNumber),
+    );
+
+    if (targetIdx !== -1) {
+      const targetOrder = mockOrders[targetIdx]!;
+      const mergedItems = mergeTransferredItems(targetOrder.items, sourceOrder.items);
+      const subtotal = Number(mergedItems.reduce((acc, it) => acc + it.subtotal, 0).toFixed(2));
+      const discount = Number(((targetOrder.discount || 0) + (sourceOrder.discount || 0)).toFixed(2));
+      const totalAmount = Math.max(0, Number((subtotal - discount).toFixed(2)));
+      const note = buildTransferNote("merged", sourceOrder, targetOrder.note);
+
+      const updatedTarget: Order = {
+        ...targetOrder,
+        items: mergedItems,
+        subtotal,
+        discount,
+        totalAmount,
+        note: note || null,
+        updatedAt: new Date(),
+      };
+      mockOrders[targetIdx] = updatedTarget;
+      mockOrders[sourceIdx] = {
+        ...sourceOrder,
+        items: [],
+        subtotal: 0,
+        discount: 0,
+        totalAmount: 0,
+        paymentStatus: "cancelled",
+        note: `Merged to ${targetTableNumber}`,
+        updatedAt: new Date(),
+      };
+
+      const result: TransferTableResult = {
+        mode: "merged",
+        order: updatedTarget,
+        sourceOrderId: sourceOrder.id,
+        targetTableNumber: updatedTarget.tableNumber,
+      };
+      return c.json(createSuccessResponse(result), 200);
+    }
+
+    const movedOrder: Order = {
+      ...sourceOrder,
+      tableNumber: targetTableNumber,
+      note: buildTransferNote("moved", sourceOrder),
+      updatedAt: new Date(),
+    };
+    mockOrders[sourceIdx] = movedOrder;
+    const result: TransferTableResult = {
+      mode: "moved",
+      order: movedOrder,
+      sourceOrderId: sourceOrder.id,
+      targetTableNumber,
+    };
+    return c.json(createSuccessResponse(result), 200);
+  }
+
+  try {
+    const db = getDb(c.env.DB);
+    const sourceRow = await db.select().from(orders).where(eq(orders.id, id)).get();
+    if (!sourceRow) {
+      return c.json(createErrorResponse("NOT_FOUND", "Order not found"), 404);
+    }
+
+    const sourceOrder = sourceRow as unknown as Order;
+    if (!isActiveStatus(sourceOrder.paymentStatus)) {
+      return c.json(createErrorResponse("BAD_REQUEST", "Only active orders can be transferred"), 400);
+    }
+    if (sourceOrder.tableNumber === targetTableNumber) {
+      return c.json(createErrorResponse("BAD_REQUEST", "Source and target tables are the same"), 400);
+    }
+
+    const activeRows = await db
+      .select()
+      .from(orders)
+      .where(or(eq(orders.paymentStatus, "pending"), eq(orders.paymentStatus, "billed")))
+      .orderBy(desc(orders.createdAt))
+      .all();
+
+    const targetRow = (activeRows as unknown as Order[]).find(
+      (o) =>
+        o.id !== sourceOrder.id &&
+        (targetOrderId ? o.id === targetOrderId : o.tableNumber === targetTableNumber),
+    );
+
+    if (targetRow) {
+      const mergedItems = mergeTransferredItems(targetRow.items, sourceOrder.items);
+      const subtotal = Number(mergedItems.reduce((acc, it) => acc + it.subtotal, 0).toFixed(2));
+      const discount = Number(((targetRow.discount || 0) + (sourceOrder.discount || 0)).toFixed(2));
+      const totalAmount = Math.max(0, Number((subtotal - discount).toFixed(2)));
+      const note = buildTransferNote("merged", sourceOrder, targetRow.note);
+      const now = new Date();
+
+      await db
+        .update(orders)
+        .set({
+          items: mergedItems,
+          subtotal,
+          discount,
+          totalAmount,
+          note: note || null,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, targetRow.id));
+
+      await db
+        .update(orders)
+        .set({
+          items: [],
+          subtotal: 0,
+          discount: 0,
+          totalAmount: 0,
+          paymentStatus: "cancelled",
+          note: `Merged to ${targetTableNumber}`,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, sourceOrder.id));
+
+      const finalTarget = await db.select().from(orders).where(eq(orders.id, targetRow.id)).get();
+      const result: TransferTableResult = {
+        mode: "merged",
+        order: finalTarget as unknown as Order,
+        sourceOrderId: sourceOrder.id,
+        targetTableNumber: targetRow.tableNumber,
+      };
+      return c.json(createSuccessResponse(result), 200);
+    }
+
+    await db
+      .update(orders)
+      .set({
+        tableNumber: targetTableNumber,
+        note: buildTransferNote("moved", sourceOrder),
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, sourceOrder.id));
+
+    const movedRow = await db.select().from(orders).where(eq(orders.id, sourceOrder.id)).get();
+    const result: TransferTableResult = {
+      mode: "moved",
+      order: movedRow as unknown as Order,
+      sourceOrderId: sourceOrder.id,
+      targetTableNumber,
+    };
+    return c.json(createSuccessResponse(result), 200);
+  } catch (err: any) {
+    return c.json(
+      createErrorResponse("DB_ERROR", err.message || "Failed to transfer table"),
+      500,
+    );
+  }
 }

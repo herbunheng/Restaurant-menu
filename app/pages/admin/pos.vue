@@ -7,7 +7,7 @@ import {
   convertKhrToUsd,
   formatKhrAmount,
 } from '@restaurant-menu/shared';
-import type { MenuItem, Category, Order, OrderItem, Staff, PaymentMethodConfig, LedgerEntry, LedgerEntryType } from '@restaurant-menu/shared';
+import type { MenuItem, Category, Order, OrderItem, Staff, PaymentMethodConfig, LedgerEntry, LedgerEntryType, TransferTableInput, TransferTableResult } from '@restaurant-menu/shared';
 type PaymentMethod = 'cash' | 'khqr' | 'card';
 
 definePageMeta({
@@ -688,6 +688,102 @@ async function handleConfirmSplitPay() {
   }
 }
 
+// Move / Merge Table Modal State (ដូរតុ / រួមតុ)
+const isTransferModalOpen = ref(false);
+const transferTargetTable = ref('');
+const transferCustomTable = ref('');
+const isTransferringTable = ref(false);
+
+const effectiveTransferTarget = computed(() => transferCustomTable.value.trim() || transferTargetTable.value);
+const transferTargetExistingOrder = computed(() => {
+  const target = effectiveTransferTarget.value;
+  if (!target || target === currentSelectedTableName.value) return null;
+  return activeTablesMap.value.get(target) || null;
+});
+
+function openTransferModal() {
+  if (!currentActiveOrder.value) return;
+  if (hasOrderChanges.value) {
+    toast.add({
+      title: 'មានការកែប្រែមិនទាន់រក្សាទុក',
+      description: 'សូមចុច "កែប្រែ" ដើម្បីរក្សាទុកមុខម្ហូបមុនពេលដូរតុ',
+      color: 'warning',
+    });
+    return;
+  }
+  transferTargetTable.value = '';
+  transferCustomTable.value = '';
+  isTransferModalOpen.value = true;
+}
+
+function selectTransferPreset(tableName: string) {
+  transferTargetTable.value = tableName;
+  transferCustomTable.value = '';
+}
+
+async function handleConfirmTransferTable() {
+  if (!currentActiveOrder.value || isTransferringTable.value) return;
+  const sourceTable = currentSelectedTableName.value;
+  const targetTable = effectiveTransferTarget.value;
+
+  if (!targetTable) {
+    toast.add({
+      title: 'សូមជ្រើសរើសតុគោលដៅ',
+      description: 'សូមរើសតុទំនេរដើម្បីដូរ ឬរើសតុកំពុងបើកដើម្បីរួមតុ',
+      color: 'warning',
+    });
+    return;
+  }
+
+  if (targetTable === sourceTable) {
+    toast.add({
+      title: 'តុដូចគ្នា',
+      description: 'សូមជ្រើសរើសតុផ្សេងពីតុបច្ចុប្បន្ន',
+      color: 'warning',
+    });
+    return;
+  }
+
+  isTransferringTable.value = true;
+  try {
+    const payload: TransferTableInput = {
+      targetTableNumber: targetTable,
+      targetOrderId: transferTargetExistingOrder.value?.id,
+    };
+    const result = await $api<TransferTableResult>(`/api/orders/${currentActiveOrder.value.id}/transfer`, {
+      method: 'POST',
+      body: payload,
+    });
+
+    isTransferModalOpen.value = false;
+    await refreshActiveOrders();
+
+    if (tableOptions.includes(result.targetTableNumber)) {
+      selectedTable.value = result.targetTableNumber;
+      customTableInput.value = '';
+    } else {
+      customTableInput.value = result.targetTableNumber;
+    }
+    syncTableOrder();
+
+    toast.add({
+      title: result.mode === 'merged' ? 'បានរួមតុជោគជ័យ!' : 'បានដូរតុជោគជ័យ!',
+      description: result.mode === 'merged'
+        ? `បានបញ្ចូល Order ពី ${sourceTable} ទៅ ${result.targetTableNumber} — ${sourceTable} ទំនេរហើយ`
+        : `បានដូរ Order ពី ${sourceTable} ទៅ ${result.targetTableNumber} — ${sourceTable} ទំនេរហើយ`,
+      color: 'success',
+    });
+  } catch (err: any) {
+    toast.add({
+      title: 'បរាជ័យក្នុងការដូរតុ',
+      description: err.message || 'Failed to transfer table',
+      color: 'error',
+    });
+  } finally {
+    isTransferringTable.value = false;
+  }
+}
+
 // Calculations
 const subtotal = computed(() => {
   return Number(cart.value.reduce((acc, curr) => acc + curr.subtotal, 0).toFixed(2));
@@ -776,7 +872,7 @@ function clearCart() {
 
 // 1. ACTION: HOLD / APPEND ORDER (ទុកតុ / កែប្រែ Order - រក្សាទុកភ្លាមៗដោយគ្មានផ្ទាំងរំខាន)
 async function handleSavePendingOrder() {
-  if (cart.value.length === 0) {
+  if (cart.value.length === 0 && !isCurrentTableOccupied.value) {
     toast.add({
       title: 'មិនទាន់មានមុខម្ហូប',
       description: 'សូមជ្រើសរើសមុខម្ហូបយ៉ាងហោចណាស់មួយ',
@@ -803,20 +899,24 @@ async function executeSavePendingOrder() {
 
   try {
     if (isCurrentTableOccupied.value && currentActiveOrder.value) {
-      // Append / Update Existing Table Order
+      const isClearingTable = cart.value.length === 0;
+      // Append / Update Existing Table Order (or cancel if all items removed)
       await $api(`/api/orders/${currentActiveOrder.value.id}`, {
         method: 'PUT',
         body: {
           items: cart.value,
-          discount: Number(discount.value) || 0,
+          discount: isClearingTable ? 0 : (Number(discount.value) || 0),
+          ...(isClearingTable ? { paymentStatus: 'cancelled' } : {}),
           waiterName: activeWaiterName.value || currentActiveOrder.value.waiterName || '',
           note: orderNote.value.trim() || '',
         },
       });
 
       toast.add({
-        title: 'បានកែប្រែ Order ជោគជ័យ!',
-        description: `បានរក្សាទុកការកែប្រែសម្រាប់ ${table} រួចរាល់`,
+        title: isClearingTable ? 'បានសម្អាតតុជោគជ័យ!' : 'បានកែប្រែ Order ជោគជ័យ!',
+        description: isClearingTable
+          ? `បានលុបមុខម្ហូប និងបិទ Order សម្រាប់ ${table} រួចរាល់`
+          : `បានរក្សាទុកការកែប្រែសម្រាប់ ${table} រួចរាល់`,
         color: 'success',
       });
     } else {
@@ -1312,6 +1412,14 @@ function handlePrint() {
             <span>មើលបុង</span>
           </button>
 
+          <!-- Move / Merge Table Button (Only when occupied) -->
+          <button v-if="isCurrentTableOccupied && cart.length > 0" type="button"
+            class="px-2 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+            title="ដូរតុ ឬរួមតុជាមួយតុផ្សេង" @click="openTransferModal">
+            <UIcon name="i-heroicons-arrows-right-left" class="w-3.5 h-3.5" />
+            <span>ដូរតុ</span>
+          </button>
+
           <!-- Split Bill Button (Only when occupied and has items) -->
           <button v-if="isCurrentTableOccupied && cart.length > 0" type="button"
             class="px-2 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
@@ -1530,15 +1638,17 @@ function handlePrint() {
         <!-- ACTIONS: OCCUPIED (Save / Pre-Bill / Checkout) vs NEW (Hold / Checkout) -->
         <div v-if="isCurrentTableOccupied" class="grid grid-cols-3 gap-1.5 pt-1">
           <!-- Button 1: Modify / Update Existing Order (Disabled when no changes) -->
-          <button type="button" :disabled="!hasOrderChanges || cart.length === 0 || isSubmitting || isPrintingPreBill"
+          <button type="button" :disabled="!hasOrderChanges || isSubmitting || isPrintingPreBill"
             class="py-2.5 px-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
             :class="hasOrderChanges
-              ? 'bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 shadow-md font-black'
+              ? (cart.length === 0
+                ? 'bg-rose-500 hover:bg-rose-600 text-white border border-rose-600 shadow-md font-black'
+                : 'bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 shadow-md font-black')
               : 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-700 font-bold'"
             title="រក្សាទុកការកែប្រែ ឬថែមមុខម្ហូប" @click="handleSavePendingOrder">
             <UIcon v-if="isSubmitting" name="i-lucide-loader-2" class="w-3.5 h-3.5 animate-spin" />
-            <UIcon v-else name="i-heroicons-pencil-square" class="w-4 h-4" />
-            <span>កែប្រែ</span>
+            <UIcon v-else :name="cart.length === 0 ? 'i-heroicons-trash' : 'i-heroicons-pencil-square'" class="w-4 h-4" />
+            <span>{{ cart.length === 0 ? 'លុបតុ' : 'កែប្រែ' }}</span>
           </button>
 
           <!-- Button 2: Pre-Bill -->
@@ -1928,6 +2038,90 @@ function handlePrint() {
       </div>
     </div>
 
+    <!-- MODAL 3B: MOVE / MERGE TABLE POPUP (ដូរតុ ឬរួមតុ) -->
+    <div v-if="isTransferModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+      <div
+        class="relative w-full max-w-md bg-white dark:bg-gray-900 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-2xl p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+          <div>
+            <h3 class="text-base font-black text-gray-900 dark:text-white flex items-center gap-1.5">
+              <UIcon name="i-heroicons-arrows-right-left" class="w-5 h-5 text-sky-500" />
+              <span>ដូរតុ / រួមតុ (Move / Merge)</span>
+            </h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              ដូរ Order ពី <span class="font-bold text-gray-800 dark:text-gray-200">{{ currentSelectedTableName }}</span>
+              (តុចាស់នឹងទំនេរសម្រាប់ភ្ញៀវថ្មី)
+            </p>
+          </div>
+          <button type="button"
+            class="p-1 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
+            @click="isTransferModalOpen = false">
+            <UIcon name="i-heroicons-x-mark" class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto space-y-3 pr-1">
+          <p class="text-xs font-bold text-gray-600 dark:text-gray-400">ជ្រើសរើសតុគោលដៅ៖</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button v-for="t in tableOptions.filter(opt => opt !== currentSelectedTableName)" :key="`transfer-${t}`"
+              type="button"
+              class="p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer"
+              :class="effectiveTransferTarget === t
+                ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200 ring-1 ring-sky-500'
+                : activeTablesMap.has(t)
+                  ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/60'"
+              @click="selectTransferPreset(t)">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold truncate">{{ t }}</span>
+                <span v-if="activeTablesMap.has(t)"
+                  class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 shrink-0">
+                  រួមតុ
+                </span>
+                <span v-else
+                  class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0">
+                  ទំនេរ
+                </span>
+              </div>
+              <p v-if="activeTablesMap.has(t)" class="text-[11px] opacity-80 mt-0.5 truncate">
+                #{{ activeTablesMap.get(t)?.orderNumber }} · ${{ Number(activeTablesMap.get(t)?.totalAmount).toFixed(2) }}
+              </p>
+            </button>
+          </div>
+
+          <div class="space-y-1">
+            <label class="text-xs font-bold text-gray-600 dark:text-gray-400">ឬវាយឈ្មោះតុផ្សេង៖</label>
+            <input v-model="transferCustomTable" type="text" placeholder="ឧទាហរណ៍៖ តុ 12 ឬ VIP 1"
+              class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 focus:outline-hidden focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <div v-if="effectiveTransferTarget"
+            class="rounded-xl p-3 text-xs border"
+            :class="transferTargetExistingOrder
+              ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+              : 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200'">
+            <p v-if="transferTargetExistingOrder" class="font-bold">
+              រួមតុ៖ មុខម្ហូបពី {{ currentSelectedTableName }} នឹងបូកបញ្ចូលទៅ {{ effectiveTransferTarget }} (#{{ transferTargetExistingOrder.orderNumber }}) ហើយ {{ currentSelectedTableName }} នឹងទំនេរ។
+            </p>
+            <p v-else class="font-bold">
+              ដូរតុ៖ Order ពី {{ currentSelectedTableName }} នឹងផ្លាស់ទៅ {{ effectiveTransferTarget }} ហើយ {{ currentSelectedTableName }} នឹងទំនេរ។
+            </p>
+          </div>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <UButton color="neutral" variant="outline" class="flex-1 justify-center font-bold" @click="isTransferModalOpen = false">
+            បោះបង់
+          </UButton>
+          <UButton color="info" class="flex-1 justify-center font-bold" :loading="isTransferringTable"
+            :disabled="!effectiveTransferTarget || effectiveTransferTarget === currentSelectedTableName"
+            @click="handleConfirmTransferTable">
+            {{ transferTargetExistingOrder ? 'បញ្ជាក់រួមតុ' : 'បញ្ជាក់ដូរតុ' }}
+          </UButton>
+        </div>
+      </div>
+    </div>
 
     <!-- MODAL 5: PAYMENT CHECKOUT MODAL (ផ្ទាំងបង្ហាញបុងពេញលេញ & ទូទាត់ប្រាក់) -->
     <div v-if="isPaymentModalOpen"
