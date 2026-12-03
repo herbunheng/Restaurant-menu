@@ -4,13 +4,22 @@
 @font-face {
   font-family: "Fasthand";
   src: url("/font/Fasthand-Regular.ttf") format("truetype");
-  font-weight: 100 900;
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @theme static {
-  --font-sans: "Fasthand", "Public Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Kantumruy Pro", "Public Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Fasthand", "Kantumruy Pro", sans-serif;
+
+  /* Prevent letter-spacing from breaking Khmer script shaping & subscripts */
+  --tracking-tighter: 0em;
+  --tracking-tight: 0em;
+  --tracking-normal: 0em;
+  --tracking-wide: 0em;
+  --tracking-wider: 0em;
+  --tracking-widest: 0em;
 
   --color-green-50: #effdf5;
   --color-green-100: #d9fbe8;
@@ -28,11 +37,14 @@
 html {
   font-family: var(--font-sans);
   font-size: 17px;
-  line-height: 1.6;
+  line-height: 1.65;
+  letter-spacing: 0;
+  font-feature-settings: "kern" 1, "liga" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   font-family: var(--font-sans);
+  letter-spacing: 0;
 }
