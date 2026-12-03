@@ -93,12 +93,13 @@ async function notifyTelegramGroupForStaffPayment(
     const { order, staffMember, paymentMethodName, paidAmount, note } = params;
     const totalAmount = Number(order.totalAmount) || 0;
     const lines = [
-      `💰 <b>បញ្ជាក់ការទូទាត់ប្រាក់ (Order #${order.orderNumber})</b>`,
+      `💰 <b>ជូនដំណឹងការទូទាត់ប្រាក់ (Order #${order.orderNumber})</b>`,
       `🪑 <b>តុ:</b> ${escapeTelegramHtml(order.tableNumber)}`,
       `💳 <b>បង់តាម:</b> ${escapeTelegramHtml(paymentMethodName)}`,
       `💵 <b>ទឹកប្រាក់បានបង់:</b> $${paidAmount.toFixed(2)} (${formatRiel(paidAmount)} ៛)`,
       `🧾 <b>សរុបវិក្កយបត្រ:</b> $${totalAmount.toFixed(2)} (${formatRiel(totalAmount)} ៛)`,
-      `👤 <b>បញ្ជាក់ដោយ:</b> ${escapeTelegramHtml(staffMember.name)} (${escapeTelegramHtml(staffMember.role)})`,
+      `👤 <b>រាយការណ៍ដោយ:</b> ${escapeTelegramHtml(staffMember.name)} (${escapeTelegramHtml(staffMember.role)})`,
+      `📌 <b>ស្ថានភាព:</b> ភ្ញៀវបានគិតលុយរួច (រង់ចាំ Cashier បិទបុងក្នុង POS)`,
       note ? `📝 <b>ចំណាំ:</b> ${escapeTelegramHtml(note)}` : '',
     ].filter(Boolean);
 
@@ -547,43 +548,24 @@ export async function payStaffTelegramOrderController(c: Context<AppEnv>) {
         409,
       );
     }
+    if (existing.paymentStatus !== 'billed') {
+      return c.json(
+        createErrorResponse(
+          'BILL_NOT_CONFIRMED',
+          'Cashier មិនទាន់ Confirm គិតលុយ (ចេញបុង) នៅឡើយទេ មិនអាចទូទាត់បានឡើយ',
+        ),
+        409,
+      );
+    }
 
     const methodRow = await db.select().from(paymentMethods).where(eq(paymentMethods.code, paymentMethod)).get();
     const resolvedMethodName = paymentMethodName.trim() || methodRow?.name || paymentMethod;
 
     const cleanNote = note.trim();
-    const paymentNote = cleanNote
-      ? `Paid $${Number(paidAmount).toFixed(2)} via ${resolvedMethodName} (${cleanNote})`
-      : '';
-    const combinedNote = [existing.note, paymentNote].filter(Boolean).join(' | ') || null;
-    const now = new Date();
-
-    await db
-      .update(orders)
-      .set({
-        paymentMethod,
-        paymentStatus: 'paid',
-        cashierName: staffMember.name,
-        billedBy: existing.billedBy || staffMember.name,
-        billedAt: existing.billedAt || now,
-        note: combinedNote,
-        updatedAt: now,
-      })
-      .where(eq(orders.id, orderId));
-
-    const updatedOrder: Order = {
-      ...(existing as unknown as Order),
-      paymentMethod,
-      paymentStatus: 'paid',
-      cashierName: staffMember.name,
-      billedBy: existing.billedBy || staffMember.name,
-      billedAt: existing.billedAt || now,
-      note: combinedNote,
-      updatedAt: now,
-    };
+    const currentOrder = existing as unknown as Order;
 
     const telegramAlert = await notifyTelegramGroupForStaffPayment(c.env.DB, {
-      order: updatedOrder,
+      order: currentOrder,
       staffMember,
       paymentMethodName: resolvedMethodName,
       paidAmount: Number(paidAmount),
@@ -592,7 +574,7 @@ export async function payStaffTelegramOrderController(c: Context<AppEnv>) {
 
     return c.json(
       createSuccessResponse({
-        ...updatedOrder,
+        ...currentOrder,
         paidAmount: Number(paidAmount),
         paymentMethodName: resolvedMethodName,
         telegramAlert,

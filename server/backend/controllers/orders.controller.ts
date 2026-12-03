@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import {
   createSuccessResponse,
   createErrorResponse,
+  formatRiel,
   CreateOrderInputSchema,
   UpdateOrderInputSchema,
   SplitPayInputSchema,
@@ -22,7 +23,62 @@ import { menuItems, categories } from "../db/schema/menu";
 import { paymentMethods } from "../db/schema/payment_methods";
 import { cashLedger } from "../db/schema/ledger";
 import { siteSettings } from "../db/schema/site_settings";
+import { sendTelegramNotification } from "../services/notification";
 import type { AppEnv } from "../types";
+
+function escapeTelegramHtml(str: string): string {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * Send Telegram alert when POS marks an order (or split bill) as paid.
+ * Never throws so POS checkout always succeeds even if Telegram fails.
+ */
+async function notifyTelegramPosPayment(
+  d1: AppEnv["Bindings"]["DB"],
+  order: Order,
+  options: { isSplit?: boolean } = {},
+): Promise<void> {
+  try {
+    const db = getDb(d1);
+    const methodRow = await db
+      .select()
+      .from(paymentMethods)
+      .where(eq(paymentMethods.code, order.paymentMethod))
+      .get();
+    const methodName = methodRow?.name || order.paymentMethod || "cash";
+    const total = Number(order.totalAmount) || 0;
+    const discount = Number(order.discount) || 0;
+    const title = options.isSplit
+      ? `✅ <b>បិទបុងបំបែក (POS Split Pay #${order.orderNumber})</b>`
+      : `✅ <b>បិទបុងគិតលុយរួចរាល់ (POS #${order.orderNumber})</b>`;
+
+    const lines = [
+      title,
+      `🪑 <b>តុ:</b> ${escapeTelegramHtml(order.tableNumber)}`,
+      `💳 <b>បង់តាម:</b> ${escapeTelegramHtml(methodName)}`,
+      `💵 <b>សរុបទឹកប្រាក់:</b> $${total.toFixed(2)} (${formatRiel(total)} ៛)`,
+      discount > 0 ? `🏷️ <b>បញ្ចុះតម្លៃ:</b> $${discount.toFixed(2)}` : "",
+      order.cashierName
+        ? `👤 <b>Cashier:</b> ${escapeTelegramHtml(order.cashierName)}`
+        : "",
+      order.billedBy && order.billedBy !== order.cashierName
+        ? `🧾 <b>អ្នកកាន់បុង:</b> ${escapeTelegramHtml(order.billedBy)}`
+        : "",
+      order.note ? `📝 <b>ចំណាំ:</b> ${escapeTelegramHtml(order.note)}` : "",
+    ].filter(Boolean);
+
+    const res = await sendTelegramNotification(d1, lines.join("\n"));
+    if (!res.success) {
+      console.warn("[Telegram POS Payment Alert]", res.error);
+    }
+  } catch (err: any) {
+    console.warn("[Telegram POS Payment Alert]", err?.message || err);
+  }
+}
 
 // Mock storage for local development fallback
 const mockOrders: Order[] = [
@@ -231,6 +287,10 @@ export async function createOrderController(c: Context<AppEnv>) {
       updatedAt: newOrder.updatedAt as Date,
     });
 
+    if (newOrder.paymentStatus === "paid") {
+      await notifyTelegramPosPayment(c.env.DB, newOrder);
+    }
+
     return c.json(createSuccessResponse(newOrder), 201);
   } catch (err: any) {
     return c.json(
@@ -381,6 +441,13 @@ export async function updateOrderController(c: Context<AppEnv>) {
       .from(orders)
       .where(eq(orders.id, id))
       .get();
+
+    if (
+      currentOrder.paymentStatus !== "paid" &&
+      finalOrder?.paymentStatus === "paid"
+    ) {
+      await notifyTelegramPosPayment(c.env.DB, finalOrder as unknown as Order);
+    }
 
     return c.json(createSuccessResponse(finalOrder as unknown as Order), 200);
   } catch (err: any) {
@@ -610,6 +677,8 @@ export async function splitPayOrderController(c: Context<AppEnv>) {
       .from(orders)
       .where(eq(orders.id, id))
       .get();
+
+    await notifyTelegramPosPayment(c.env.DB, splitPaidOrder, { isSplit: true });
 
     return c.json(
       createSuccessResponse({

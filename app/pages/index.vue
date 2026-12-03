@@ -17,8 +17,8 @@ const { data: menuData } = await useAsyncData<MenuItem[]>('home-menu', async () 
 const menuItems = computed(() => menuData.value ?? [])
 
 // Shared shift, category, cart, and Telegram helpers
-const { activeShift, activeShift$ } = useShift()
-const { categories, selectedCategoryId } = usePublicCategories()
+const { activeShift$ } = useShift()
+const { selectedCategoryId } = usePublicCategories()
 const {
   cartItems,
   cartCount,
@@ -273,35 +273,13 @@ const modalUnitPrice = computed(() => {
     : Number(selectedModalItem.value.price) || 0
 })
 
-// Map shift → category keywords
-function getItemsForShift(shiftId: string): MenuItem[] {
-  const keywords: Record<string, string[]> = {
-    morning: ['breakfast', 'morning', 'ពេលព្រឹក', 'អាហារពេលព្រឹក'],
-    moon: ['night', 'dinner', 'alcohol', 'beer', 'drink', 'wine', 'cocktail', 'food',
-      'ពេលយប់', 'អាហារ', 'ស្រា', 'គ្រឿងស្រវឹង']
-  }
-
-  const kw = keywords[shiftId] ?? []
-  const matchedCatIds = categories.value
-    .filter(cat => kw.some(k => cat.name.toLowerCase().includes(k.toLowerCase())))
-    .map(cat => cat.id)
-
-  if (matchedCatIds.length > 0) {
-    return menuItems.value.filter(
-      item => item.isAvailable && item.categoryId != null && matchedCatIds.includes(item.categoryId)
-    )
-  }
-  // Fallback: all available items
-  return menuItems.value.filter(item => item.isAvailable)
-}
-
 const displayedItems = computed(() => {
   if (selectedCategoryId.value !== 'all') {
     return menuItems.value.filter(
       item => item.isAvailable && item.categoryId === selectedCategoryId.value
     )
   }
-  return getItemsForShift(activeShift.value)
+  return menuItems.value.filter(item => item.isAvailable)
 })
 
 function formatPrice(item: MenuItem): string {

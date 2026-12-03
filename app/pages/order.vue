@@ -147,6 +147,16 @@ async function handleStartNewTableOrder() {
 }
 
 function openPayModal(ord: Order) {
+  if (ord.paymentStatus !== 'billed') {
+    hapticNotify('warning')
+    toast.add({
+      title: 'មិនទាន់អាចទូទាត់បានទេ',
+      description: 'Cashier មិនទាន់ Confirm គិតលុយ (ចេញបុង) នៅឡើយទេ។ សូមរង់ចាំ Cashier ចេញបុងជាមុនសិន។',
+      color: 'warning',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
   hapticImpact('light')
   selectedPayOrder.value = ord
   payAmountInput.value = Number(ord.totalAmount || 0)
@@ -159,6 +169,17 @@ function openPayModal(ord: Order) {
 
 async function handleConfirmStaffPayment() {
   if (!selectedPayOrder.value || isPayingOrder.value || !isStaffMode.value) return
+
+  if (selectedPayOrder.value.paymentStatus !== 'billed') {
+    toast.add({
+      title: 'មិនទាន់អាចទូទាត់បានទេ',
+      description: 'Cashier មិនទាន់ Confirm គិតលុយ (ចេញបុង) នៅឡើយទេ។',
+      color: 'warning',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    isPayModalOpen.value = false
+    return
+  }
 
   const paidAmount = Number(payAmountInput.value)
   if (!Number.isFinite(paidAmount) || paidAmount < 0) {
@@ -186,25 +207,26 @@ async function handleConfirmStaffPayment() {
       isPayModalOpen.value = false
       selectedPayOrder.value = null
       toast.add({
-        title: res.telegramAlert && !res.telegramAlert.sent ? `ទូទាត់ Order #${res.orderNumber} រួចរាល់ (Telegram មិនទាន់ផ្ញើ)` : `ទូទាត់ Order #${res.orderNumber} ជោគជ័យ`,
-        description: res.telegramAlert && !res.telegramAlert.sent ? (res.telegramAlert.error || '') : `${res.tableNumber} · ${res.paymentMethodName} · $${Number(res.paidAmount).toFixed(2)}`,
+        title: res.telegramAlert && !res.telegramAlert.sent
+          ? `ផ្ញើដំណឹង Order #${res.orderNumber} ទៅ Telegram មិនជោគជ័យ`
+          : `បានផ្ញើដំណឹងទូទាត់ Order #${res.orderNumber} ទៅ Telegram`,
+        description: res.telegramAlert && !res.telegramAlert.sent
+          ? (res.telegramAlert.error || '')
+          : `${res.tableNumber} · ${res.paymentMethodName} · $${Number(res.paidAmount).toFixed(2)} · រង់ចាំ Cashier បិទបុង`,
         color: res.telegramAlert && !res.telegramAlert.sent ? 'warning' : 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-heroicons-paper-airplane'
       })
 
-    // ── Web login path: direct PUT /api/orders/:id ──────────────────
+    // ── Web login path: do not close order here; Cashier closes in POS ──
     } else {
-      const orderId = selectedPayOrder.value.id
-      const orderNum = selectedPayOrder.value.orderNumber
-      const tableNum = selectedPayOrder.value.tableNumber
-      await $api<Order>(`/api/orders/${orderId}`, {
-        method: 'PUT',
-        body: { paymentMethod: methodCode, paymentStatus: 'paid', cashierName: staffDisplayName.value, billedBy: staffDisplayName.value, billedAt: new Date().toISOString(), note: payNote.value.trim() || selectedPayOrder.value.note }
+      hapticNotify('warning')
+      toast.add({
+        title: 'ត្រូវការ Telegram Mini App',
+        description: 'ការផ្ញើដំណឹងទូទាត់ទៅ Telegram ដំណើរការតាម Telegram Mini App ប៉ុណ្ណោះ។ សម្រាប់ Cashier សូមបិទបុងនៅក្នុង POS។',
+        color: 'warning',
+        icon: 'i-heroicons-exclamation-triangle'
       })
-      hapticNotify('success')
-      isPayModalOpen.value = false
-      selectedPayOrder.value = null
-      toast.add({ title: `ទូទាត់ Order #${orderNum} ជោគជ័យ`, description: `${tableNum} · ${methodName} · $${paidAmount.toFixed(2)}`, color: 'success', icon: 'i-heroicons-check-circle' })
+      return
     }
 
     await fetchActiveTables()
@@ -750,25 +772,44 @@ async function handleCustomerRequestStaff() {
               📝 {{ ord.note }}
             </p>
 
-            <div class="flex items-center justify-end gap-2 pt-1">
-              <UButton
-                size="xs"
-                color="primary"
-                variant="soft"
-                icon="i-heroicons-plus"
-                @click="handleAddMoreToTable(ord)"
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span
+                v-if="ord.paymentStatus !== 'billed'"
+                class="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1"
               >
-                ថែមម្ហូបចូល {{ ord.tableNumber }}
-              </UButton>
-              <UButton
-                size="xs"
-                color="success"
-                variant="solid"
-                icon="i-heroicons-banknotes"
-                @click="openPayModal(ord)"
+                <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5 shrink-0" />
+                រង់ចាំ Cashier ចេញបុងសិន
+              </span>
+              <span
+                v-else-if="ord.billedBy"
+                class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1"
               >
-                ទូទាត់ប្រាក់
-              </UButton>
+                <UIcon name="i-heroicons-check-badge" class="w-3.5 h-3.5 shrink-0" />
+                អ្នកចេញបុង: {{ ord.billedBy }}
+              </span>
+              <span v-else />
+
+              <div class="flex items-center gap-2 ml-auto">
+                <UButton
+                  size="xs"
+                  color="primary"
+                  variant="soft"
+                  icon="i-heroicons-plus"
+                  @click="handleAddMoreToTable(ord)"
+                >
+                  ថែមម្ហូបចូល {{ ord.tableNumber }}
+                </UButton>
+                <UButton
+                  size="xs"
+                  :color="ord.paymentStatus === 'billed' ? 'success' : 'neutral'"
+                  :variant="ord.paymentStatus === 'billed' ? 'solid' : 'soft'"
+                  icon="i-heroicons-banknotes"
+                  :disabled="ord.paymentStatus !== 'billed'"
+                  @click="openPayModal(ord)"
+                >
+                  ទូទាត់ប្រាក់
+                </UButton>
+              </div>
             </div>
           </div>
         </div>
