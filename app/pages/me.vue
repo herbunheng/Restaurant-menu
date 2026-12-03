@@ -46,6 +46,17 @@ watch(
   { immediate: true },
 )
 
+async function handleRefreshRole() {
+  await verifyTelegramRole(true)
+  if (telegramInitData.value) {
+    try {
+      await loginWithTelegram(telegramInitData.value)
+    } catch {
+      // Ignore refresh error if initData expired
+    }
+  }
+}
+
 async function handleTelegramMiniAppLogin() {
   const initData = telegramInitData.value
   if (!initData) return
@@ -165,7 +176,7 @@ async function handleLogout() {
                 <span class="w-1.5 h-1.5 rounded-full bg-sky-500" />Customer
               </span>
               <span v-if="isLoggedIn" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
-                <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In
+                <UIcon name="i-heroicons-check-badge" class="w-3 h-3" />Signed In{{ user?.role ? ` · ${user.role}` : '' }}
               </span>
             </div>
             <p v-if="!isStaff && roleVerifyReason" class="mt-2 text-xs text-amber-600 dark:text-amber-400">{{ roleVerifyReason }}</p>
@@ -201,10 +212,21 @@ async function handleLogout() {
 
         <div class="flex flex-col sm:flex-row gap-2">
           <UButton to="/" color="primary" block size="md" icon="i-heroicons-squares-2x2">Browse Menu</UButton>
+          <UButton
+            v-if="isLoggedIn && (user?.role === 'admin' || user?.role === 'super_admin')"
+            to="/admin"
+            color="primary"
+            variant="soft"
+            block
+            size="md"
+            icon="i-heroicons-shield-check"
+          >
+            Admin Dashboard
+          </UButton>
           <UButton v-if="!isLoggedIn" color="neutral" variant="soft" block size="md" :loading="isTelegramLoggingIn" icon="i-simple-icons-telegram" @click="handleTelegramMiniAppLogin">
             Sign In with Telegram
           </UButton>
-          <UButton v-else color="neutral" variant="outline" block size="md" :loading="isVerifyingRole" icon="i-heroicons-arrow-path" @click="verifyTelegramRole(true)">
+          <UButton v-else color="neutral" variant="outline" block size="md" :loading="isVerifyingRole || isLoading" icon="i-heroicons-arrow-path" @click="handleRefreshRole">
             Refresh Role
           </UButton>
         </div>
