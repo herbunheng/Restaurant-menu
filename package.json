@@ -16,6 +16,7 @@
     "db:seed:local": "wrangler d1 execute DB --local --file=./drizzle/seed.sql",
     "db:seed:prod": "wrangler d1 execute DB --remote --file=./drizzle/seed.sql",
     "db:backup:local": "node scripts/backup-local.mjs",
+    "db:backup:menu:prod": "node scripts/backup-menu-prod.mjs",
     "db:restore:local": "node scripts/restore-local.mjs",
     "deploy": "nuxt build && wrangler pages deploy dist --project-name=restaurant-menu"
   },
